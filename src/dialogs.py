@@ -1311,10 +1311,89 @@ class ImagePreviewDialog(QDialog):
         # Label to display image
         self.image_label = QLabel()
         self.image_label.setPixmap(scaled)
+        self.image_label.setFixedSize(scaled.size())
         self.image_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.image_label.setCursor(Qt.CursorShape.PointingHandCursor)
         self.image_label.setStyleSheet("background-color: transparent;")
         
+        # Floating save-as button flush in the top-right corner of the image (no extra margin)
+        from PyQt6.QtWidgets import QGraphicsOpacityEffect
+
+        class _OverlaySaveButton(QPushButton):
+            def __init__(self, btn_parent, icon_pixmap=None, draw_size=16):
+                super().__init__(btn_parent)
+                self._icon_pixmap = icon_pixmap
+                self._draw_size = draw_size
+                self._opacity_fx = QGraphicsOpacityEffect(self)
+                self._opacity_fx.setOpacity(0.45)
+                self.setGraphicsEffect(self._opacity_fx)
+
+            def enterEvent(self, event):
+                self._opacity_fx.setOpacity(1.0)
+                super().enterEvent(event)
+
+            def leaveEvent(self, event):
+                self._opacity_fx.setOpacity(0.45)
+                super().leaveEvent(event)
+
+            def paintEvent(self, event):
+                super().paintEvent(event)
+                if self._icon_pixmap is not None and not self._icon_pixmap.isNull():
+                    painter = QPainter(self)
+                    painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+                    painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, True)
+                    x = (self.width() - self._draw_size) / 2.0
+                    y = (self.height() - self._draw_size) / 2.0
+                    painter.drawPixmap(
+                        QRectF(x, y, self._draw_size, self._draw_size),
+                        self._icon_pixmap,
+                        QRectF(self._icon_pixmap.rect()),
+                    )
+                    painter.end()
+
+        icons_folder = 'dark'
+        try:
+            if parent and hasattr(parent, 'themes_manager'):
+                icons_folder = parent.themes_manager.get_icons_folder()
+        except Exception:
+            pass
+        save_icon_path = Path(__file__).parent.parent / 'icons' / icons_folder / 'save.png'
+        save_pixmap = None
+        if save_icon_path.exists():
+            pm = QPixmap(str(save_icon_path))
+            if not pm.isNull():
+                save_pixmap = pm.scaled(
+                    32, 32,
+                    Qt.AspectRatioMode.KeepAspectRatio,
+                    Qt.TransformationMode.SmoothTransformation,
+                )
+
+        self.save_requested = False
+        self.save_btn = _OverlaySaveButton(self.image_label, icon_pixmap=save_pixmap, draw_size=16)
+        self.save_btn.setObjectName("image_preview_save_btn")
+        btn_size = 24
+        self.save_btn.setFixedSize(btn_size, btn_size)
+        self.save_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.save_btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        if save_pixmap is None:
+            self.save_btn.setText("💾")
+
+        self.save_btn.setStyleSheet(f"""
+            QPushButton#image_preview_save_btn {{
+                background-color: {bg_color};
+                border: none;
+                border-top-left-radius: 0px;
+                border-top-right-radius: 0px;
+                border-bottom-right-radius: 0px;
+                border-bottom-left-radius: 6px;
+                font-size: 14px;
+                padding: 0px;
+            }}
+        """)
+        self.save_btn.move(max(0, scaled.width() - btn_size), 0)
+        self.save_btn.raise_()
+        self.save_btn.clicked.connect(self._on_save_clicked)
+
         container_layout.addWidget(self.image_label)
         layout.addWidget(container)
         
@@ -1323,6 +1402,11 @@ class ImagePreviewDialog(QDialog):
         
         # Center on screen or near cursor
         self._center_on_cursor()
+
+    def _on_save_clicked(self):
+        """Mark save requested and close preview so the file dialog opens cleanly."""
+        self.save_requested = True
+        self.close()
     
     def _center_on_cursor(self):
         """Position dialog near mouse cursor."""

@@ -752,9 +752,68 @@ class PetraClipboard(QMainWindow, ClipboardManager, FilterManager, ConfigManager
             from dialogs import ImagePreviewDialog
             preview_dialog = ImagePreviewDialog(image, self)
             preview_dialog.exec()
+            should_save = getattr(preview_dialog, 'save_requested', False)
+            preview_dialog.setParent(None)
+            preview_dialog.deleteLater()
+            if should_save:
+                self.save_image_as(content)
             
         except Exception as e:
             print(f"Error al mostrar vista previa de imagen: {e}")
+
+    def save_image_as(self, content):
+        """Abre el diálogo nativo Guardar como para exportar una imagen del portapapeles."""
+        try:
+            import shutil
+            from PyQt6.QtWidgets import QFileDialog
+            from PyQt6.QtCore import QStandardPaths
+            from image_store import sanitize_filename
+
+            if not hasattr(self, 'image_store'):
+                return
+
+            src_path = self.image_store.get_path(content)
+            display_name = None
+            for c in getattr(self, 'clips', []):
+                if c.get('content') == content:
+                    display_name = c.get('display_name')
+                    break
+
+            default_ext = src_path.suffix if (src_path and src_path.suffix) else '.png'
+            raw_name = display_name or (src_path.name if src_path else 'Imagen.png')
+            default_name = sanitize_filename(raw_name, default_ext=default_ext)
+
+            pictures_dir = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.PicturesLocation)
+            base_dir = Path(pictures_dir) if pictures_dir else Path.home()
+            initial_path = str(base_dir / default_name)
+
+            lang = getattr(self, 'language', 'en')
+            if lang == 'es':
+                title = "Guardar imagen como"
+                filters = "Imágenes (*.png *.jpg *.jpeg *.webp *.bmp *.gif);;PNG (*.png);;JPEG (*.jpg *.jpeg);;WebP (*.webp);;Todos los archivos (*)"
+            else:
+                title = "Save image as"
+                filters = "Images (*.png *.jpg *.jpeg *.webp *.bmp *.gif);;PNG (*.png);;JPEG (*.jpg *.jpeg);;WebP (*.webp);;All files (*)"
+
+            file_path, _ = QFileDialog.getSaveFileName(self, title, initial_path, filters)
+            if not file_path:
+                return
+
+            dst = Path(file_path)
+            if not dst.suffix:
+                dst = dst.with_suffix(default_ext)
+
+            if src_path and src_path.exists() and dst.suffix.lower() == src_path.suffix.lower():
+                shutil.copy2(src_path, dst)
+            else:
+                image = self.image_store.load_image(content)
+                if image is not None and not image.isNull():
+                    if not image.save(str(dst)) and src_path and src_path.exists():
+                        shutil.copy2(src_path, dst)
+                elif src_path and src_path.exists():
+                    shutil.copy2(src_path, dst)
+        except Exception as e:
+            print(f"Error al guardar imagen: {e}")
 
     def show_text_preview(self, content):
         """Muestra el diálogo de vista previa para textos largos."""
@@ -765,6 +824,8 @@ class PetraClipboard(QMainWindow, ClipboardManager, FilterManager, ConfigManager
             from dialogs import TextPreviewDialog
             preview_dialog = TextPreviewDialog(content, self)
             preview_dialog.exec()
+            preview_dialog.setParent(None)
+            preview_dialog.deleteLater()
 
         except Exception as e:
             print(f"Error al mostrar vista previa de texto: {e}")
