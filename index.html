@@ -111,7 +111,7 @@
                 <div
                     class="flex flex-col sm:flex-row sm:flex-wrap items-center justify-center gap-3 mt-4 w-full max-w-sm sm:max-w-none mx-auto">
                     <a href="https://flathub.org/apps/io.github.gessendarien.petra-clipboard" target="_blank"
-                        rel="noopener noreferrer" onclick="count('download-flathub')"
+                        rel="noopener noreferrer" onclick="openFlathubModal(event)"
                         class="flex w-full sm:w-60 items-center justify-center gap-3 h-12 rounded-full bg-slate-900 text-white font-semibold text-sm hover:bg-slate-800 hover:scale-[1.02] transition-all duration-300 shadow-xl active:scale-95 group">
                         <svg class="size-5 shrink-0" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
                             <circle cx="6.5" cy="6.5" r="4" />
@@ -345,6 +345,59 @@
             class="max-w-full max-h-full rounded-[5px] shadow-[0_0_100px_rgba(255,255,255,0.1)] transition-transform duration-300 scale-95 opacity-0">
     </div>
 
+    <!-- Flathub Redirect Notice Modal -->
+    <div id="flathubModal"
+        class="fixed inset-0 z-[110] hidden bg-black/50 backdrop-blur-sm flex items-center justify-center p-4"
+        onclick="if (event.target === this) closeFlathubModal()">
+        <div id="flathubModalCard"
+            class="bg-white rounded-3xl border border-black/10 shadow-2xl max-w-md w-full p-6 md:p-8 text-center space-y-5 transition-all duration-300 scale-95 opacity-0">
+            <div class="size-12 rounded-2xl bg-slate-900 text-white mx-auto flex items-center justify-center shadow-lg">
+                <svg class="size-6" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                    <circle cx="6.5" cy="6.5" r="4" />
+                    <rect x="13" y="2.5" width="8" height="8" rx="1.5" />
+                    <path d="M6.5 13.2L10.8 20.5H2.2L6.5 13.2Z" />
+                    <rect x="14.2" y="14.2" width="5.6" height="5.6" rx="1" transform="rotate(45 17 17)" />
+                </svg>
+            </div>
+            <div class="space-y-2">
+                <h3 class="text-slate-900 text-xl font-bold tracking-tight">
+                    <span id="flathub-modal-title-en">Opening Flathub...</span>
+                    <span id="flathub-modal-title-es" class="hidden">Abriendo Flathub...</span>
+                </h3>
+                <p class="text-slate-600 text-sm leading-relaxed">
+                    <span id="flathub-modal-msg-en">If it doesn't open in your software center, search for <strong class="text-slate-900">Petra</strong> directly in your software store.</span>
+                    <span id="flathub-modal-msg-es" class="hidden">En caso de que no abra en tu centro de software, búscalo con el nombre de <strong class="text-slate-900">Petra</strong> en tu tienda de software.</span>
+                </p>
+            </div>
+            <div class="space-y-2">
+                <div class="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
+                    <div id="flathubProgress" class="h-full bg-slate-900 rounded-full transition-all duration-1000 ease-linear" style="width: 100%"></div>
+                </div>
+                <p class="text-xs text-slate-500">
+                    <span id="flathub-modal-wait-en">Opening in a new tab in <span id="flathub-countdown-en" class="font-semibold text-slate-900">5</span>s...</span>
+                    <span id="flathub-modal-wait-es" class="hidden">Abriendo en una nueva pestaña en <span id="flathub-countdown-es" class="font-semibold text-slate-900">5</span>s...</span>
+                </p>
+                <p id="flathubBlockedNote" class="hidden text-xs text-amber-600 font-medium">
+                    <span id="flathub-blocked-en">If your browser blocked the new tab, click <strong>Open now</strong>.</span>
+                    <span id="flathub-blocked-es" class="hidden">Si tu navegador bloqueó la nueva pestaña, pulsa <strong>Abrir ahora</strong>.</span>
+                </p>
+            </div>
+            <div class="flex items-center justify-center gap-3 pt-1">
+                <button type="button" onclick="closeFlathubModal()"
+                    class="px-5 h-10 rounded-full border border-slate-300 text-slate-600 text-sm font-semibold hover:bg-slate-100 hover:text-slate-900 transition-colors">
+                    <span id="flathub-cancel-en">Cancel</span>
+                    <span id="flathub-cancel-es" class="hidden">Cancelar</span>
+                </button>
+                <a href="https://flathub.org/apps/io.github.gessendarien.petra-clipboard" target="_blank"
+                    rel="noopener noreferrer" onclick="closeFlathubModal()"
+                    class="flex items-center justify-center px-5 h-10 rounded-full bg-slate-900 text-white text-sm font-semibold hover:bg-slate-800 transition-colors shadow-md">
+                    <span id="flathub-go-en">Open now</span>
+                    <span id="flathub-go-es" class="hidden">Abrir ahora</span>
+                </a>
+            </div>
+        </div>
+    </div>
+
     <script>
         const gallery = document.getElementById('gallery');
         const arrowLeft = document.getElementById('arrow-left');
@@ -387,6 +440,100 @@
             }, 300);
             document.body.style.overflow = 'auto';
         }
+
+        // Flathub timed redirect modal
+        const FLATHUB_URL = 'https://flathub.org/apps/io.github.gessendarien.petra-clipboard';
+        const FLATHUB_DELAY_SECONDS = 5;
+        let flathubInterval = null;
+        let flathubTimeout = null;
+
+        function clearFlathubTimer() {
+            if (flathubInterval) {
+                clearInterval(flathubInterval);
+                flathubInterval = null;
+            }
+            if (flathubTimeout) {
+                clearTimeout(flathubTimeout);
+                flathubTimeout = null;
+            }
+        }
+
+        function openFlathubModal(event) {
+            if (event) event.preventDefault();
+            count('download-flathub');
+            clearFlathubTimer();
+
+            const modal = document.getElementById('flathubModal');
+            const card = document.getElementById('flathubModalCard');
+            const progress = document.getElementById('flathubProgress');
+            const blockedNote = document.getElementById('flathubBlockedNote');
+            const cdEn = document.getElementById('flathub-countdown-en');
+            const cdEs = document.getElementById('flathub-countdown-es');
+
+            blockedNote.classList.add('hidden');
+            let remaining = FLATHUB_DELAY_SECONDS;
+            cdEn.textContent = remaining;
+            cdEs.textContent = remaining;
+
+            // Reset progress bar without transition, then animate down
+            progress.style.transition = 'none';
+            progress.style.width = '100%';
+            progress.offsetHeight; // force reflow
+            progress.style.transition = `width ${FLATHUB_DELAY_SECONDS}s linear`;
+
+            modal.classList.remove('hidden');
+            document.body.style.overflow = 'hidden';
+
+            setTimeout(() => {
+                card.classList.remove('scale-95', 'opacity-0');
+                card.classList.add('scale-100', 'opacity-100');
+                progress.style.width = '0%';
+            }, 20);
+
+            flathubInterval = setInterval(() => {
+                remaining -= 1;
+                if (remaining >= 0) {
+                    cdEn.textContent = remaining;
+                    cdEs.textContent = remaining;
+                }
+                if (remaining <= 0) {
+                    clearInterval(flathubInterval);
+                    flathubInterval = null;
+                }
+            }, 1000);
+
+            flathubTimeout = setTimeout(() => {
+                clearFlathubTimer();
+                const newTab = window.open(FLATHUB_URL, '_blank');
+                if (newTab) {
+                    newTab.opener = null;
+                    closeFlathubModal();
+                } else {
+                    blockedNote.classList.remove('hidden');
+                }
+            }, FLATHUB_DELAY_SECONDS * 1000);
+        }
+
+        function closeFlathubModal() {
+            clearFlathubTimer();
+            const modal = document.getElementById('flathubModal');
+            const card = document.getElementById('flathubModalCard');
+            card.classList.remove('scale-100', 'opacity-100');
+            card.classList.add('scale-95', 'opacity-0');
+            setTimeout(() => {
+                modal.classList.add('hidden');
+            }, 300);
+            document.body.style.overflow = 'auto';
+        }
+
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') {
+                const flathubModal = document.getElementById('flathubModal');
+                if (flathubModal && !flathubModal.classList.contains('hidden')) {
+                    closeFlathubModal();
+                }
+            }
+        });
 
         // Survey Logic
         function toggleSurvey() {
