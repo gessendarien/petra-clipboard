@@ -109,12 +109,21 @@
                     <span><span class="i18n-version">Version</span> <span id="app-version">0.1.4</span>
                 </div>
                 <div
-                    class="flex flex-col sm:flex-row items-center justify-center gap-3 mt-4 w-full max-w-sm sm:max-w-none mx-auto">
-                    <!-- <button
+                    class="flex flex-col sm:flex-row sm:flex-wrap items-center justify-center gap-3 mt-4 w-full max-w-sm sm:max-w-none mx-auto">
+                    <a href="https://flathub.org/apps/io.github.gessendarien.petra-clipboard" target="_blank"
+                        rel="noopener noreferrer" onclick="count('download-flathub')"
                         class="flex w-full sm:w-60 items-center justify-center gap-3 h-12 rounded-full bg-slate-900 text-white font-semibold text-sm hover:bg-slate-800 hover:scale-[1.02] transition-all duration-300 shadow-xl active:scale-95 group">
-                        <span class="material-symbols-outlined text-[20px] transition-colors">rocket_launch</span>
-                        <span>Launch Snap</span>
-                        </button> -->
+                        <svg class="size-5 shrink-0" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                            <circle cx="6.5" cy="6.5" r="4" />
+                            <rect x="13" y="2.5" width="8" height="8" rx="1.5" />
+                            <path d="M6.5 13.2L10.8 20.5H2.2L6.5 13.2Z" />
+                            <rect x="14.2" y="14.2" width="5.6" height="5.6" rx="1" transform="rotate(45 17 17)" />
+                        </svg>
+                        <span>
+                            <span id="flathub-btn-en">Get it on Flathub</span>
+                            <span id="flathub-btn-es" class="hidden">Descargar en Flathub</span>
+                        </span>
+                    </a>
                     <a href="https://github.com/gessendarien/petra-clipboard/releases/download/0.1.4/Petra-0.1.4-all.deb"
                         onclick="count('download-deb')"
                         class="flex w-full sm:w-60 items-center justify-center gap-3 h-12 rounded-full bg-slate-900 text-white font-semibold text-sm hover:bg-slate-800 hover:scale-[1.02] transition-all duration-300 shadow-xl active:scale-95 group">
@@ -396,30 +405,30 @@
         // Recommendations per language
         const recommendations = {
             en: {
-                ubuntu: '.deb and AppImage',
-                zorin: '.deb and AppImage',
-                elementary: '.deb and AppImage',
-                pop: '.deb and AppImage',
-                mint: '.deb and AppImage',
-                mx: '.deb and AppImage',
-                debian: '.deb',
-                fedora: 'AppImage',
-                manjaro: 'AppImage',
-                other: 'AppImage',
-                none: 'AppImage'
+                ubuntu: 'Flathub, .deb or AppImage',
+                zorin: 'Flathub, .deb or AppImage',
+                elementary: 'Flathub, .deb or AppImage',
+                pop: 'Flathub, .deb or AppImage',
+                mint: 'Flathub, .deb or AppImage',
+                mx: 'Flathub, .deb or AppImage',
+                debian: 'Flathub or .deb',
+                fedora: 'Flathub or AppImage',
+                manjaro: 'Flathub or AppImage',
+                other: 'Flathub or AppImage',
+                none: 'Flathub or AppImage'
             },
             es: {
-                ubuntu: '.deb y AppImage',
-                zorin: '.deb y AppImage',
-                elementary: '.deb y AppImage',
-                pop: '.deb y AppImage',
-                mint: '.deb y AppImage',
-                mx: '.deb y AppImage',
-                debian: '.deb',
-                fedora: 'AppImage',
-                manjaro: 'AppImage',
-                other: 'AppImage',
-                none: 'AppImage'
+                ubuntu: 'Flathub, .deb o AppImage',
+                zorin: 'Flathub, .deb o AppImage',
+                elementary: 'Flathub, .deb o AppImage',
+                pop: 'Flathub, .deb o AppImage',
+                mint: 'Flathub, .deb o AppImage',
+                mx: 'Flathub, .deb o AppImage',
+                debian: 'Flathub o .deb',
+                fedora: 'Flathub o AppImage',
+                manjaro: 'Flathub o AppImage',
+                other: 'Flathub o AppImage',
+                none: 'Flathub o AppImage'
             }
         };
 
