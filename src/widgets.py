@@ -112,6 +112,7 @@ class ClipItem(QFrame):
     delete_requested = pyqtSignal()
     pin_toggled = pyqtSignal()
     image_preview_requested = pyqtSignal(str)  # Signal to request image preview
+    text_preview_requested = pyqtSignal(str)   # Signal to request long text preview
     
     rename_requested = pyqtSignal(str, str)
     
@@ -213,6 +214,12 @@ class ClipItem(QFrame):
         content_layout.setContentsMargins(0, 0, 0, 0)
         
         self.text_label = self.create_text_label()
+        
+        # For truncated long texts (showing "..."), clicking the left icon opens text preview
+        if not has_img and self.item_type != "image" and getattr(self, '_is_text_truncated', False):
+            self.icon_label.setCursor(Qt.CursorShape.PointingHandCursor)
+            self.icon_label.mousePressEvent = self._on_text_icon_click
+            self.icon_label.mouseReleaseEvent = self._on_text_icon_release
         
         # Add QLineEdit for renaming (hidden by default)
         self.name_edit = QLineEdit()
@@ -418,8 +425,20 @@ class ClipItem(QFrame):
             self.image_preview_requested.emit(self.content)
             # Stop propagation so item is not copied
             event.accept()
+
+    def _on_text_icon_click(self, event):
+        """Maneja el clic en el ícono izquierdo para abrir vista previa de texto largo."""
+        if event.button() == Qt.MouseButton.LeftButton:
+            self.text_preview_requested.emit(self.content)
+            event.accept()
+
+    def _on_text_icon_release(self, event):
+        """Evita que la liberación del clic en el ícono copie el elemento."""
+        if event.button() == Qt.MouseButton.LeftButton:
+            event.accept()
     
     def create_text_label(self):
+        self._is_text_truncated = False
         url_re = re.compile(r'((?:https?://|ftp://|www\.|\b(?:[a-zA-Z0-9-]+\.)+[a-zA-Z]{2,}(?:/[^\s]*)?))', re.IGNORECASE)
         render_as_link = False
         try:
@@ -456,7 +475,11 @@ class ClipItem(QFrame):
                 if not re.match(r'^[a-zA-Z][a-zA-Z0-9+.-]*://', u):
                     href = 'http://' + u
                 # Truncate visible link text to 45 characters
-                display_url = u if len(u) <= 45 else u[:42] + "..."
+                if len(u) > 45:
+                    self._is_text_truncated = True
+                    display_url = u[:42] + "..."
+                else:
+                    display_url = u
                 return f'<a href="{html.escape(href)}" style="color: {link_color}; text-decoration: none;">{html.escape(display_url)}</a>'
 
             escaped = html.escape(display_content)
@@ -472,6 +495,8 @@ class ClipItem(QFrame):
             if self.item_type == "image":
                 truncated_text = self.truncate_image_name(display_content, 40)
             else:
+                cleaned_text = display_content.replace('\n', ' ').strip()
+                self._is_text_truncated = len(cleaned_text) > 43
                 truncated_text = self.truncate_text(display_content, 43)
             text_label = QLabel(truncated_text)
             text_label.setObjectName("clip_text_normal")

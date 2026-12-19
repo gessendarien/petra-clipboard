@@ -671,10 +671,12 @@ class PetraClipboard(QMainWindow, ClipboardManager, FilterManager, ConfigManager
         widget.double_clicked.connect(self.paste_and_close)
         widget.delete_requested.connect(lambda: self.delete_clip(clip))
         widget.pin_toggled.connect(lambda: self.toggle_pin(clip))
-        # Connect signal for image preview
+        # Connect signal for image or long text preview
         if clip['type'] == 'image':
             widget.image_preview_requested.connect(self.show_image_preview)
             widget.rename_requested.connect(self._on_clip_renamed)
+        else:
+            widget.text_preview_requested.connect(self.show_text_preview)
         
         container_layout.addWidget(widget)
         self.content_layout.insertWidget(self.content_layout.count() - 1, container)
@@ -753,6 +755,19 @@ class PetraClipboard(QMainWindow, ClipboardManager, FilterManager, ConfigManager
             
         except Exception as e:
             print(f"Error al mostrar vista previa de imagen: {e}")
+
+    def show_text_preview(self, content):
+        """Muestra el diálogo de vista previa para textos largos."""
+        try:
+            if not content:
+                return
+
+            from dialogs import TextPreviewDialog
+            preview_dialog = TextPreviewDialog(content, self)
+            preview_dialog.exec()
+
+        except Exception as e:
+            print(f"Error al mostrar vista previa de texto: {e}")
 
     def set_filter(self, filter_id):
         self.current_filter = filter_id

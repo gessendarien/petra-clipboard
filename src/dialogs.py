@@ -1362,6 +1362,297 @@ class ImagePreviewDialog(QDialog):
             super().keyPressEvent(event)
 
 
+class TextPreviewDialog(QDialog):
+    """Lightweight frameless dialog for previewing long text clips.
+
+    Features:
+    - Adapts size to text length up to MAX_WIDTH x MAX_HEIGHT
+    - Nested vertical scroll when text exceeds max height
+    - Closes with Escape or clicking outside (Qt.WindowType.Popup)
+    - Colors adapted to current theme
+    """
+
+    MIN_WIDTH = 280
+    MAX_WIDTH = 440
+    MIN_HEIGHT = 76
+    MAX_HEIGHT = 380
+
+    def __init__(self, text, parent=None):
+        super().__init__(parent)
+
+        from PyQt6.QtWidgets import QPlainTextEdit, QFrame
+        from PyQt6.QtGui import QFont, QFontMetrics, QTextDocument, QTextOption, QColor
+
+        # Get current theme colors from parent
+        bg_color = '#1A1A1A'
+        text_color = '#E0E0E0'
+        border_color = '#505050'
+        scrollbar_bg = '#1A1A1A'
+        scrollbar_handle = '#404040'
+        hover_bg = '#3A3A3A'
+        is_light = False
+        try:
+            if parent and hasattr(parent, 'themes_manager'):
+                colors = parent.themes_manager.get_theme_colors()
+                bg_color = colors.get('header', bg_color)
+                text_color = colors.get('card_text', colors.get('text_primary', text_color))
+                border_color = colors.get('input_border', colors.get('primary', border_color))
+                scrollbar_bg = colors.get('scrollbar_bg', bg_color)
+                scrollbar_handle = colors.get('scrollbar_handle', border_color)
+                hover_bg = colors.get('button_hover', colors.get('element_hover', hover_bg))
+                is_light = (parent.themes_manager.get_icons_folder() == 'light')
+        except Exception:
+            pass
+
+        if not is_light:
+            bg_qc = QColor(bg_color)
+            if bg_qc.isValid() and bg_qc.lightness() > 140:
+                is_light = True
+
+        self._language = getattr(parent, 'language', 'en') if parent else 'en'
+        self._is_light_theme = is_light
+        self._menu_bg = bg_color
+        self._menu_border = border_color
+        self._menu_fg = '#000000' if is_light else '#FFFFFF'
+        self._menu_fg_disabled = 'rgba(0, 0, 0, 100)' if is_light else 'rgba(255, 255, 255, 110)'
+        hover_qc = QColor(hover_bg)
+        if is_light and (not hover_qc.isValid() or hover_qc.lightness() < 110):
+            hover_bg = 'rgba(0, 0, 0, 25)'
+        elif not is_light and (not hover_qc.isValid() or hover_qc.lightness() > 150):
+            hover_bg = 'rgba(255, 255, 255, 35)'
+        self._menu_hover = hover_bg
+
+        # Close X uses the same border/primary theme color at 50% opacity (100% on hover)
+        bc = QColor(border_color)
+        if not bc.isValid():
+            bc = QColor('#808080')
+        close_color_50 = f"rgba({bc.red()}, {bc.green()}, {bc.blue()}, 128)"
+        close_color_100 = f"rgb({bc.red()}, {bc.green()}, {bc.blue()})"
+
+        # Configure frameless popup window (closes on focus loss / click outside)
+        self.setWindowFlags(
+            Qt.WindowType.FramelessWindowHint |
+            Qt.WindowType.WindowStaysOnTopHint |
+            Qt.WindowType.Popup
+        )
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
+
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(8, 8, 8, 8)
+
+        container = QWidget()
+        container.setObjectName("text_preview_container")
+        container.setStyleSheet(f"""
+            QWidget#text_preview_container {{
+                background-color: {bg_color};
+                border: 1px solid {border_color};
+                border-radius: 12px;
+            }}
+        """)
+
+        container_layout = QVBoxLayout(container)
+        container_layout.setContentsMargins(14, 6, 8, 12)
+        container_layout.setSpacing(2)
+
+        # Top-right close button (50% opacity at rest, 100% on hover)
+        top_bar = QHBoxLayout()
+        top_bar.setContentsMargins(0, 0, 0, 0)
+        top_bar.setSpacing(0)
+        top_bar.addStretch()
+
+        self.close_btn = QPushButton("✕")
+        self.close_btn.setObjectName("text_preview_close")
+        self.close_btn.setFixedSize(20, 20)
+        self.close_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.close_btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.close_btn.setStyleSheet(f"""
+            QPushButton#text_preview_close {{
+                background-color: transparent;
+                color: {close_color_50};
+                border: none;
+                font-size: 14px;
+                font-weight: bold;
+                padding: 0px;
+            }}
+            QPushButton#text_preview_close:hover {{
+                background-color: transparent;
+                color: {close_color_100};
+            }}
+        """)
+        self.close_btn.clicked.connect(self.close)
+        top_bar.addWidget(self.close_btn)
+        container_layout.addLayout(top_bar)
+
+        self.text_view = QPlainTextEdit()
+        self.text_view.setObjectName("text_preview_edit")
+        self.text_view.setReadOnly(True)
+        self.text_view.setFrameShape(QFrame.Shape.NoFrame)
+        self.text_view.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.text_view.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
+        self.text_view.setLineWrapMode(QPlainTextEdit.LineWrapMode.WidgetWidth)
+        self.text_view.setWordWrapMode(QTextOption.WrapMode.WrapAtWordBoundaryOrAnywhere)
+        self.text_view.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.text_view.customContextMenuRequested.connect(self._show_context_menu)
+
+        font = QFont()
+        font.setPixelSize(13)
+        self.text_view.setFont(font)
+        self.text_view.setPlainText(text)
+
+        self.text_view.setStyleSheet(f"""
+            QPlainTextEdit#text_preview_edit {{
+                background-color: transparent;
+                color: {text_color};
+                border: none;
+                padding: 0px;
+                selection-background-color: {border_color};
+            }}
+            QScrollBar:vertical {{
+                background: {scrollbar_bg};
+                width: 6px;
+                margin: 2px 0px 2px 4px;
+                border-radius: 3px;
+            }}
+            QScrollBar::handle:vertical {{
+                background: {scrollbar_handle};
+                min-height: 24px;
+                border-radius: 3px;
+            }}
+            QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{
+                height: 0px;
+            }}
+            QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {{
+                background: none;
+            }}
+        """)
+
+        container_layout.addWidget(self.text_view)
+        layout.addWidget(container)
+
+        # Compute adaptive dialog dimensions using QTextDocument (pixel-accurate height)
+        fm = QFontMetrics(font)
+        lines = text.splitlines() or [text]
+        longest_line_px = max((fm.horizontalAdvance(line) for line in lines[:200]), default=self.MIN_WIDTH)
+        outer_h_padding = 16 + 22 + 16  # dialog margins + container margins + scrollbar room
+        dialog_width = max(self.MIN_WIDTH, min(self.MAX_WIDTH, longest_line_px + outer_h_padding))
+
+        doc = QTextDocument()
+        doc.setDefaultFont(font)
+        text_option = QTextOption()
+        text_option.setWrapMode(QTextOption.WrapMode.WrapAtWordBoundaryOrAnywhere)
+        doc.setDefaultTextOption(text_option)
+        doc.setPlainText(text)
+        inner_width = max(120, dialog_width - outer_h_padding)
+        doc.setTextWidth(inner_width)
+        content_height = int(math.ceil(doc.size().height()))
+
+        outer_v_padding = 16 + 18 + 22 + 12  # dialog + container margins + close bar + buffer
+        dialog_height = max(self.MIN_HEIGHT, min(self.MAX_HEIGHT, content_height + outer_v_padding))
+
+        self.setFixedSize(dialog_width, dialog_height)
+        self._center_on_cursor()
+
+    def _center_on_cursor(self):
+        """Position dialog near mouse cursor without going off screen."""
+        from PyQt6.QtWidgets import QApplication
+        from PyQt6.QtGui import QCursor
+
+        cursor_pos = QCursor.pos()
+        screen = QApplication.screenAt(cursor_pos) or QApplication.primaryScreen()
+        geo = screen.availableGeometry() if screen else QApplication.primaryScreen().geometry()
+
+        x = cursor_pos.x() - self.width() // 2
+        y = cursor_pos.y() - self.height() // 2
+
+        if x < geo.x() + 10:
+            x = geo.x() + 10
+        elif x + self.width() > geo.x() + geo.width() - 10:
+            x = geo.x() + geo.width() - self.width() - 10
+
+        if y < geo.y() + 10:
+            y = geo.y() + 10
+        elif y + self.height() > geo.y() + geo.height() - 10:
+            y = geo.y() + geo.height() - self.height() - 10
+
+        self.move(x, y)
+
+    def _build_copy_icon(self, color_str, alpha=255):
+        """Draw a crisp themed copy icon matching the active dark/light contrast."""
+        from PyQt6.QtGui import QColor, QPen
+
+        size = 16
+        dpr = 2.0
+        px = int(size * dpr)
+        pm = QPixmap(px, px)
+        pm.fill(Qt.GlobalColor.transparent)
+        pm.setDevicePixelRatio(dpr)
+
+        c = QColor(color_str)
+        c.setAlpha(alpha)
+
+        painter = QPainter(pm)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        pen = QPen(c, 1.4)
+        pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
+        painter.setPen(pen)
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+
+        # Back sheet (top-left)
+        painter.drawRoundedRect(QRectF(2.5, 2.0, 7.5, 9.0), 1.5, 1.5)
+        # Front sheet (bottom-right)
+        painter.setBrush(QColor(self._menu_bg))
+        painter.drawRoundedRect(QRectF(5.5, 5.0, 7.5, 9.0), 1.5, 1.5)
+        painter.end()
+        return pm
+
+    def _show_context_menu(self, pos):
+        """Show a localized, high-contrast right-click menu with Copy only."""
+        from PyQt6.QtWidgets import QMenu
+
+        menu = QMenu(self.text_view)
+        menu.setStyleSheet(f"""
+            QMenu {{
+                background-color: {self._menu_bg};
+                color: {self._menu_fg};
+                border: 1px solid {self._menu_border};
+                border-radius: 6px;
+                padding: 4px;
+            }}
+            QMenu::item {{
+                background-color: transparent;
+                color: {self._menu_fg};
+                padding: 6px 16px 6px 10px;
+                border-radius: 4px;
+            }}
+            QMenu::item:selected {{
+                background-color: {self._menu_hover};
+                color: {self._menu_fg};
+            }}
+            QMenu::item:disabled {{
+                color: {self._menu_fg_disabled};
+                background-color: transparent;
+            }}
+        """)
+
+        copy_label = "Copiar" if self._language == 'es' else "Copy"
+        icon = QIcon()
+        icon.addPixmap(self._build_copy_icon(self._menu_fg, 255), QIcon.Mode.Normal)
+        icon.addPixmap(self._build_copy_icon(self._menu_fg, 105), QIcon.Mode.Disabled)
+
+        copy_action = menu.addAction(icon, copy_label)
+        copy_action.setEnabled(self.text_view.textCursor().hasSelection())
+        copy_action.triggered.connect(self.text_view.copy)
+
+        menu.exec(self.text_view.mapToGlobal(pos))
+
+    def keyPressEvent(self, event):
+        """Close with Escape."""
+        if event.key() == Qt.Key.Key_Escape:
+            self.close()
+        else:
+            super().keyPressEvent(event)
+
+
 class FirstRunLoadingDialog(QDialog):
     def __init__(self, parent=None, lang='es'):
         super().__init__(parent)
