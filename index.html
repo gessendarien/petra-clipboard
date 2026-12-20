@@ -110,9 +110,9 @@
                 </div>
                 <div
                     class="flex flex-col sm:flex-row sm:flex-wrap items-center justify-center gap-3 mt-4 w-full max-w-sm sm:max-w-none mx-auto">
-                    <a href="https://flathub.org/apps/io.github.gessendarien.petra-clipboard" target="_blank"
+                    <a href="https://flathub.org/en/apps/io.github.gessendarien.petra-clipboard" target="_blank"
                         rel="noopener noreferrer" onclick="openFlathubModal(event)"
-                        class="flex w-full sm:w-60 items-center justify-center gap-3 h-12 rounded-full bg-slate-900 text-white font-semibold text-sm hover:bg-slate-800 hover:scale-[1.02] transition-all duration-300 shadow-xl active:scale-95 group">
+                        class="flathub-link flex w-full sm:w-60 items-center justify-center gap-3 h-12 rounded-full bg-slate-900 text-white font-semibold text-sm hover:bg-slate-800 hover:scale-[1.02] transition-all duration-300 shadow-xl active:scale-95 group">
                         <svg class="size-5 shrink-0" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
                             <circle cx="6.5" cy="6.5" r="4" />
                             <rect x="13" y="2.5" width="8" height="8" rx="1.5" />
@@ -388,9 +388,9 @@
                     <span id="flathub-cancel-en">Cancel</span>
                     <span id="flathub-cancel-es" class="hidden">Cancelar</span>
                 </button>
-                <a href="https://flathub.org/apps/io.github.gessendarien.petra-clipboard" target="_blank"
+                <a href="https://flathub.org/en/apps/io.github.gessendarien.petra-clipboard" target="_blank"
                     rel="noopener noreferrer" onclick="closeFlathubModal()"
-                    class="flex items-center justify-center px-5 h-10 rounded-full bg-slate-900 text-white text-sm font-semibold hover:bg-slate-800 transition-colors shadow-md">
+                    class="flathub-link flex items-center justify-center px-5 h-10 rounded-full bg-slate-900 text-white text-sm font-semibold hover:bg-slate-800 transition-colors shadow-md">
                     <span id="flathub-go-en">Open now</span>
                     <span id="flathub-go-es" class="hidden">Abrir ahora</span>
                 </a>
@@ -441,11 +441,18 @@
             document.body.style.overflow = 'auto';
         }
 
-        // Flathub timed redirect modal
-        const FLATHUB_URL = 'https://flathub.org/apps/io.github.gessendarien.petra-clipboard';
+        // Flathub timed redirect modal (localized URLs)
+        const FLATHUB_URLS = {
+            en: 'https://flathub.org/en/apps/io.github.gessendarien.petra-clipboard',
+            es: 'https://flathub.org/es/apps/io.github.gessendarien.petra-clipboard'
+        };
         const FLATHUB_DELAY_SECONDS = 5;
         let flathubInterval = null;
         let flathubTimeout = null;
+
+        function getFlathubUrl() {
+            return FLATHUB_URLS[currentLang] || FLATHUB_URLS.en;
+        }
 
         function clearFlathubTimer() {
             if (flathubInterval) {
@@ -504,7 +511,7 @@
 
             flathubTimeout = setTimeout(() => {
                 clearFlathubTimer();
-                const newTab = window.open(FLATHUB_URL, '_blank');
+                const newTab = window.open(getFlathubUrl(), '_blank');
                 if (newTab) {
                     newTab.opener = null;
                     closeFlathubModal();
@@ -647,6 +654,10 @@
             // Translate select placeholder
             const sel = document.getElementById('distro-select');
             if (sel && sel.options[0]) sel.options[0].textContent = t.placeholder;
+
+            // Update Flathub links for the active language
+            const flathubUrl = getFlathubUrl();
+            document.querySelectorAll('.flathub-link').forEach(el => el.href = flathubUrl);
 
             // Re-render recommendation if one is already shown
             const recText = document.getElementById('rec-text');
