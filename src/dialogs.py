@@ -1250,11 +1250,13 @@ class ImagePreviewDialog(QDialog):
     
     MAX_SIZE = 400
     
-    def __init__(self, image, parent=None):
+    def __init__(self, image, parent=None, qr_text=None, qr_is_url=False):
         """
         Args:
             image: QImage or QPixmap of the image to display
             parent: Parent widget (optional)
+            qr_text: Decoded QR content if image contains a QR code (optional)
+            qr_is_url: Whether qr_text is a URL (suppresses bottom-right QR copy button)
         """
         super().__init__(parent)
         
@@ -1316,10 +1318,10 @@ class ImagePreviewDialog(QDialog):
         self.image_label.setCursor(Qt.CursorShape.PointingHandCursor)
         self.image_label.setStyleSheet("background-color: transparent;")
         
-        # Floating save-as button flush in the top-right corner of the image (no extra margin)
+        # Floating overlay corner buttons (no extra margin)
         from PyQt6.QtWidgets import QGraphicsOpacityEffect
 
-        class _OverlaySaveButton(QPushButton):
+        class _OverlayCornerButton(QPushButton):
             def __init__(self, btn_parent, icon_pixmap=None, draw_size=16):
                 super().__init__(btn_parent)
                 self._icon_pixmap = icon_pixmap
@@ -1357,21 +1359,26 @@ class ImagePreviewDialog(QDialog):
                 icons_folder = parent.themes_manager.get_icons_folder()
         except Exception:
             pass
-        save_icon_path = Path(__file__).parent.parent / 'icons' / icons_folder / 'save.png'
-        save_pixmap = None
-        if save_icon_path.exists():
-            pm = QPixmap(str(save_icon_path))
-            if not pm.isNull():
-                save_pixmap = pm.scaled(
-                    32, 32,
-                    Qt.AspectRatioMode.KeepAspectRatio,
-                    Qt.TransformationMode.SmoothTransformation,
-                )
 
-        self.save_requested = False
-        self.save_btn = _OverlaySaveButton(self.image_label, icon_pixmap=save_pixmap, draw_size=16)
-        self.save_btn.setObjectName("image_preview_save_btn")
+        def _load_corner_pixmap(filename):
+            p = Path(__file__).parent.parent / 'icons' / icons_folder / filename
+            if p.exists():
+                pm = QPixmap(str(p))
+                if not pm.isNull():
+                    return pm.scaled(
+                        32, 32,
+                        Qt.AspectRatioMode.KeepAspectRatio,
+                        Qt.TransformationMode.SmoothTransformation,
+                    )
+            return None
+
         btn_size = 24
+        self.save_requested = False
+        self.copy_qr_requested = False
+
+        save_pixmap = _load_corner_pixmap('save.png')
+        self.save_btn = _OverlayCornerButton(self.image_label, icon_pixmap=save_pixmap, draw_size=16)
+        self.save_btn.setObjectName("image_preview_save_btn")
         self.save_btn.setFixedSize(btn_size, btn_size)
         self.save_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self.save_btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
@@ -1394,6 +1401,29 @@ class ImagePreviewDialog(QDialog):
         self.save_btn.raise_()
         self.save_btn.clicked.connect(self._on_save_clicked)
 
+        # Top-left QR copy button: shown for any image containing a QR code
+        if qr_text:
+            qr_pixmap = _load_corner_pixmap('qr.png')
+            self.copy_qr_btn = _OverlayCornerButton(self.image_label, icon_pixmap=qr_pixmap, draw_size=16)
+            self.copy_qr_btn.setObjectName("image_preview_qr_btn")
+            self.copy_qr_btn.setFixedSize(btn_size, btn_size)
+            self.copy_qr_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+            self.copy_qr_btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+            self.copy_qr_btn.setStyleSheet(f"""
+                QPushButton#image_preview_qr_btn {{
+                    background-color: {bg_color};
+                    border: none;
+                    border-top-left-radius: 0px;
+                    border-top-right-radius: 0px;
+                    border-bottom-right-radius: 6px;
+                    border-bottom-left-radius: 0px;
+                    padding: 0px;
+                }}
+            """)
+            self.copy_qr_btn.move(0, 0)
+            self.copy_qr_btn.raise_()
+            self.copy_qr_btn.clicked.connect(self._on_copy_qr_clicked)
+
         container_layout.addWidget(self.image_label)
         layout.addWidget(container)
         
@@ -1406,6 +1436,11 @@ class ImagePreviewDialog(QDialog):
     def _on_save_clicked(self):
         """Mark save requested and close preview so the file dialog opens cleanly."""
         self.save_requested = True
+        self.close()
+
+    def _on_copy_qr_clicked(self):
+        """Mark QR text copy requested and close preview."""
+        self.copy_qr_requested = True
         self.close()
     
     def _center_on_cursor(self):
@@ -1735,6 +1770,239 @@ class TextPreviewDialog(QDialog):
             self.close()
         else:
             super().keyPressEvent(event)
+
+
+class QrSecurityAlertDialog(QDialog):
+    """Petra-styled warning dialog shown before opening risky Linux QR URLs."""
+
+    TRANSLATIONS = {
+        'es': {
+            'title': 'Advertencia de seguridad',
+            'ext_body': (
+                'Este enlace de código QR apunta a un archivo que podría ser '
+                'peligroso para tu equipo ({indicator}).\n\n'
+                '¿Seguro que deseas abrirlo?'
+            ),
+            'scheme_body': (
+                'Este código QR contiene un enlace potencialmente peligroso '
+                '({indicator}).\n\nPor seguridad, no se recomienda abrirlo.'
+            ),
+            'cancel': 'Cancelar',
+            'close': 'Cerrar',
+            'open_anyway': 'Abrir de todas formas',
+        },
+        'en': {
+            'title': 'Security Warning',
+            'ext_body': (
+                'This QR code link points to a file that could harm your '
+                'system ({indicator}).\n\n'
+                'Are you sure you want to open it?'
+            ),
+            'scheme_body': (
+                'This QR code contains a potentially dangerous link '
+                '({indicator}).\n\nFor your safety, opening it is not recommended.'
+            ),
+            'cancel': 'Cancel',
+            'close': 'Close',
+            'open_anyway': 'Open anyway',
+        },
+    }
+
+    def __init__(self, url, reason, indicator, parent=None):
+        super().__init__(parent)
+
+        from PyQt6.QtWidgets import QPlainTextEdit, QFrame
+        from PyQt6.QtGui import QColor, QFont, QTextDocument, QTextOption
+
+        lang = getattr(parent, 'language', 'es') if parent else 'es'
+        t = self.TRANSLATIONS.get(lang, self.TRANSLATIONS['es'])
+
+        bg_color = '#1A1A1A'
+        text_color = '#E0E0E0'
+        border_color = '#505050'
+        button_bg = '#2A2A2A'
+        button_hover = '#3A3A3A'
+        scrollbar_bg = '#1A1A1A'
+        scrollbar_handle = '#404040'
+        icons_folder = 'dark'
+        theme_id = None
+        try:
+            if parent and hasattr(parent, 'themes_manager'):
+                theme_id = getattr(parent, 'theme', None)
+                colors = parent.themes_manager.get_theme_colors(theme_id)
+                bg_color = colors.get('settings_window', colors.get('header', bg_color))
+                text_color = colors.get('settings_text', colors.get('text_primary', text_color))
+                border_color = colors.get('input_border', colors.get('primary', border_color))
+                button_bg = colors.get('button_bg', button_bg)
+                button_hover = colors.get('button_hover', button_hover)
+                scrollbar_bg = colors.get('scrollbar_bg', bg_color)
+                scrollbar_handle = colors.get('scrollbar_handle', border_color)
+                icons_folder = parent.themes_manager.get_icons_folder(theme_id)
+        except Exception:
+            pass
+
+        is_light = (icons_folder == 'light')
+        if not is_light:
+            bg_qc = QColor(bg_color)
+            if bg_qc.isValid() and bg_qc.lightness() > 140:
+                is_light = True
+        btn_text = '#000000' if is_light else '#FFFFFF'
+
+        dialog_width = 410
+        self.setModal(True)
+        self.setFixedWidth(dialog_width)
+        self.setWindowTitle(t['title'])
+        self.setObjectName("QrSecurityAlertDialog")
+        self.setStyleSheet(f"""
+            QDialog#QrSecurityAlertDialog {{
+                background-color: {bg_color};
+                color: {text_color};
+            }}
+            QLabel {{
+                color: {text_color};
+                background: transparent;
+            }}
+            QPushButton {{
+                background-color: {button_bg};
+                color: {btn_text};
+                border: 1px solid {border_color};
+                border-radius: 6px;
+                padding: 7px 14px;
+                font-size: 13px;
+            }}
+            QPushButton:hover {{
+                background-color: {button_hover};
+            }}
+        """)
+
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(22, 20, 22, 20)
+        layout.setSpacing(12)
+
+        # Alert icon (icons/{dark|light}/alert.png)
+        alert_icon_path = Path(__file__).parent.parent / 'icons' / icons_folder / 'alert.png'
+        if alert_icon_path.exists():
+            pm = QPixmap(str(alert_icon_path))
+            if not pm.isNull():
+                dpr = 2.0
+                px = int(40 * dpr)
+                scaled_pm = pm.scaled(
+                    px, px,
+                    Qt.AspectRatioMode.KeepAspectRatio,
+                    Qt.TransformationMode.SmoothTransformation,
+                )
+                scaled_pm.setDevicePixelRatio(dpr)
+                icon_lbl = QLabel()
+                icon_lbl.setPixmap(scaled_pm)
+                icon_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
+                layout.addWidget(icon_lbl)
+
+        # Warning body text
+        body_key = 'scheme_body' if reason == 'dangerous_scheme' else 'ext_body'
+        body = QLabel(t[body_key].format(indicator=indicator or ''))
+        body.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        body.setWordWrap(True)
+        body.setStyleSheet(f"color: {text_color}; font-size: 13px; background: transparent;")
+        layout.addWidget(body)
+
+        # Read-only URL display box (selectable for Ctrl+C, NO right-click menu, adaptive height)
+        url_str = str(url)
+        url_font = QFont()
+        url_font.setPixelSize(12)
+
+        url_box = QPlainTextEdit()
+        url_box.setReadOnly(True)
+        url_box.setFont(url_font)
+        url_box.setPlainText(url_str)
+        url_box.setFrameShape(QFrame.Shape.NoFrame)
+        url_box.setContextMenuPolicy(Qt.ContextMenuPolicy.NoContextMenu)
+        url_box.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        url_box.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
+        url_box.setLineWrapMode(QPlainTextEdit.LineWrapMode.WidgetWidth)
+        url_box.setWordWrapMode(QTextOption.WrapMode.WrapAtWordBoundaryOrAnywhere)
+        url_box.document().setDocumentMargin(0)
+
+        # Measure wrapped URL height accurately so box hugs the text with clean margins
+        box_outer_margin_x = 4
+        inner_pad_x = 10
+        inner_pad_y = 8
+        inner_text_width = max(140, dialog_width - 44 - (box_outer_margin_x * 2) - (inner_pad_x * 2) - 8)
+        doc = QTextDocument()
+        doc.setDocumentMargin(0)
+        doc.setDefaultFont(url_font)
+        opt = QTextOption()
+        opt.setWrapMode(QTextOption.WrapMode.WrapAtWordBoundaryOrAnywhere)
+        doc.setDefaultTextOption(opt)
+        doc.setPlainText(url_str)
+        doc.setTextWidth(inner_text_width)
+        text_h = int(math.ceil(doc.size().height()))
+        box_height = max(34, min(124, text_h + (inner_pad_y * 2) + 6))
+        url_box.setFixedHeight(box_height)
+
+        url_box.setStyleSheet(f"""
+            QPlainTextEdit {{
+                background-color: rgba(128, 128, 128, 28);
+                color: {text_color};
+                border: 1px solid {border_color};
+                border-radius: 6px;
+                padding: {inner_pad_y}px {inner_pad_x}px;
+                font-size: 12px;
+                selection-background-color: {border_color};
+            }}
+            QScrollBar:vertical {{
+                background: {scrollbar_bg};
+                width: 6px;
+                margin: 2px 0px 2px 2px;
+                border-radius: 3px;
+            }}
+            QScrollBar::handle:vertical {{
+                background: {scrollbar_handle};
+                min-height: 20px;
+                border-radius: 3px;
+            }}
+            QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{
+                height: 0px;
+            }}
+            QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {{
+                background: none;
+            }}
+        """)
+
+        url_wrapper = QWidget()
+        url_wrapper.setStyleSheet("background: transparent;")
+        url_wrapper_layout = QVBoxLayout(url_wrapper)
+        url_wrapper_layout.setContentsMargins(box_outer_margin_x, 2, box_outer_margin_x, 2)
+        url_wrapper_layout.setSpacing(0)
+        url_wrapper_layout.addWidget(url_box)
+        layout.addWidget(url_wrapper)
+
+        # Action buttons
+        btn_row = QHBoxLayout()
+        btn_row.setSpacing(10)
+        btn_row.addStretch()
+
+        if reason == 'dangerous_scheme':
+            close_btn = QPushButton(t['close'])
+            close_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+            close_btn.setDefault(True)
+            close_btn.clicked.connect(self.reject)
+            btn_row.addWidget(close_btn)
+        else:
+            cancel_btn = QPushButton(t['cancel'])
+            cancel_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+            cancel_btn.setDefault(True)
+            cancel_btn.clicked.connect(self.reject)
+
+            open_btn = QPushButton(t['open_anyway'])
+            open_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+            open_btn.clicked.connect(self.accept)
+
+            btn_row.addWidget(cancel_btn)
+            btn_row.addWidget(open_btn)
+
+        btn_row.addStretch()
+        layout.addLayout(btn_row)
+        self.adjustSize()
 
 
 class FirstRunLoadingDialog(QDialog):

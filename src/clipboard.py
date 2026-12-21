@@ -11,7 +11,7 @@ from input_simulator import InputSimulator
 from image_store import ImageStore
 
 class ImageTaskSignals(QObject):
-    processed = pyqtSignal(str, object, str, str, object, object)
+    processed = pyqtSignal(str, object, str, str, object, object, object)
 
 class ImageTask(QRunnable):
     def __init__(self, image, key, image_name="Imagen.png"):
@@ -28,6 +28,14 @@ class ImageTask(QRunnable):
                 img = img.scaled(1200, 1200, Qt.AspectRatioMode.KeepAspectRatio,
                                  Qt.TransformationMode.FastTransformation)
 
+            # Fast background QR scan (zxing-cpp, QRCode-only, <= 800px grayscale)
+            qr_text = None
+            try:
+                from qr_decoder import decode_qr
+                qr_text = decode_qr(img)
+            except Exception:
+                qr_text = None
+
             from PyQt6.QtCore import QBuffer, QIODevice
             buffer = QBuffer()
             buffer.open(QIODevice.OpenModeFlag.WriteOnly)
@@ -35,8 +43,15 @@ class ImageTask(QRunnable):
             image_data = buffer.data()
             image_hash = hashlib.md5(bytes(image_data)).hexdigest()
 
-            timestamp = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
-            unique_id = f"{self.image_name}_{timestamp}"
+            now = datetime.now()
+            timestamp = now.strftime("%Y%m%d_%H%M%S_%f")
+            final_name = self.image_name
+            if qr_text:
+                orig_ext = Path(self.image_name).suffix.lower()
+                if orig_ext not in ('.png', '.jpg', '.jpeg', '.gif', '.bmp', '.webp'):
+                    orig_ext = '.png'
+                final_name = f"qr-{now.strftime('%H%M%S')}{orig_ext}"
+            unique_id = f"{final_name}_{timestamp}"
 
             try:
                 from PyQt6.QtCore import QRectF
@@ -60,12 +75,12 @@ class ImageTask(QRunnable):
             except Exception:
                 thumb = None
 
-            self.signals.processed.emit(unique_id, img, image_hash, self.image_name, self.key, thumb)
+            self.signals.processed.emit(unique_id, img, image_hash, final_name, self.key, thumb, qr_text)
         except Exception as e:
             print(f"ImageTask error: {e}")
             # Emit with None values so the key can be cleaned from processing_keys
             try:
-                self.signals.processed.emit("", None, "", "", self.key, None)
+                self.signals.processed.emit("", None, "", "", self.key, None, None)
             except Exception:
                 pass
 
@@ -231,7 +246,7 @@ class ClipboardManager:
         except Exception as e:
             print(f"Error al detectar portapapeles: {e}")
 
-    def on_image_processed(self, unique_id, img, image_hash, image_name, key, thumb_qimage):
+    def on_image_processed(self, unique_id, img, image_hash, image_name, key, thumb_qimage, qr_text=None):
         try:
             if key in self.processing_keys:
                 self.processing_keys.discard(key)
@@ -269,12 +284,12 @@ class ClipboardManager:
             except Exception as e:
                 print(f"Error al convertir thumb en main thread: {e}")
 
-            # Pass the specific type
-            self.add_clip(current, clip_type)
+            # Pass the specific type along with optional QR metadata
+            self.add_clip(current, clip_type, display_name=saved_path.name, qr_text=qr_text)
         except Exception as e:
             print(f"Error en on_image_processed: {e}")
 
-    def add_clip(self, content, clip_type=None):
+    def add_clip(self, content, clip_type=None, display_name=None, qr_text=None):
         content = str(content).strip()
         if not content or len(content) > 5000:
             return
@@ -318,6 +333,10 @@ class ClipboardManager:
             'timestamp': datetime.now(),
             'pinned': False
         }
+        if display_name:
+            clip['display_name'] = display_name
+        if qr_text:
+            clip['qr_text'] = qr_text
         
         old_clips = list(self.clips)
         self.clips.insert(0, clip)

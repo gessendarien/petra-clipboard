@@ -113,10 +113,11 @@ class ClipItem(QFrame):
     pin_toggled = pyqtSignal()
     image_preview_requested = pyqtSignal(str)  # Signal to request image preview
     text_preview_requested = pyqtSignal(str)   # Signal to request long text preview
+    qr_link_clicked = pyqtSignal(str)          # Signal to open/validate a QR URL
     
     rename_requested = pyqtSignal(str, str)
     
-    def __init__(self, content, item_type, timestamp, pinned=False, main_window=None, display_name=None):
+    def __init__(self, content, item_type, timestamp, pinned=False, main_window=None, display_name=None, qr_text=None):
         super().__init__()
         self.content = content
         self.item_type = item_type
@@ -124,6 +125,10 @@ class ClipItem(QFrame):
         self.pinned = pinned
         self.main_window = main_window
         self.display_name = display_name
+        self.qr_text = qr_text
+        self._qr_is_url = False
+        self._is_qr_text_truncated = False
+        self._suppress_next_click = False
         self.setup_ui()
         
     def setup_ui(self):
@@ -436,13 +441,21 @@ class ClipItem(QFrame):
         """Evita que la liberación del clic en el ícono copie el elemento."""
         if event.button() == Qt.MouseButton.LeftButton:
             event.accept()
+
+    def _on_qr_link_activated(self, _href):
+        """Route QR URL clicks through the main window security filter."""
+        self._suppress_next_click = True
+        self.qr_link_clicked.emit(self.qr_text or _href)
+        QTimer.singleShot(0, lambda: setattr(self, '_suppress_next_click', False))
     
     def create_text_label(self):
         self._is_text_truncated = False
+        self._qr_is_url = False
+        self._is_qr_text_truncated = False
         url_re = re.compile(r'((?:https?://|ftp://|www\.|\b(?:[a-zA-Z0-9-]+\.)+[a-zA-Z]{2,}(?:/[^\s]*)?))', re.IGNORECASE)
         render_as_link = False
         try:
-            # Only render as link if URL type, never for images
+            # Only render as link if URL type, never for normal images
             if self.item_type == "url" or (hasattr(self, 'main_window') and getattr(self.main_window, 'current_filter', None) == 'url'):
                 render_as_link = True
         except Exception:
@@ -456,7 +469,43 @@ class ClipItem(QFrame):
             except Exception:
                 pass
         
-        # For images, extract only filename (without internal timestamp)
+        # Images with a decoded QR display the QR payload (URL link or text)
+        if self.item_type == "image" and self.qr_text:
+            from qr_decoder import is_qr_url, normalize_qr_url
+            qr_str = str(self.qr_text).strip()
+            if is_qr_url(qr_str):
+                self._qr_is_url = True
+                href = normalize_qr_url(qr_str)
+                display_url = qr_str if len(qr_str) <= 45 else qr_str[:42] + "..."
+                html_text = f'<a href="{html.escape(href)}" style="color: {link_color}; text-decoration: none;">{html.escape(display_url)}</a>'
+                text_label = QLabel(html_text)
+                text_label.setObjectName("clip_text_link")
+                text_label.setTextFormat(Qt.TextFormat.RichText)
+                text_label.setOpenExternalLinks(False)
+                text_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextBrowserInteraction)
+                text_label.setWordWrap(False)
+                text_label.linkActivated.connect(self._on_qr_link_activated)
+            else:
+                cleaned_qr = qr_str.replace('\n', ' ').strip()
+                self._is_qr_text_truncated = len(cleaned_qr) > 43
+                truncated_text = self.truncate_text(qr_str, 43)
+                text_label = QLabel(truncated_text)
+                text_label.setObjectName("clip_text_normal")
+                text_label.setWordWrap(False)
+                text_label.setTextFormat(Qt.TextFormat.PlainText)
+                text_label.setTextInteractionFlags(Qt.TextInteractionFlag.NoTextInteraction)
+
+            if self.main_window and hasattr(self.main_window, 'themes_manager'):
+                self.main_window.themes_manager.apply_theme_to_widget(text_label)
+
+            if self._qr_is_url or self._is_qr_text_truncated:
+                text_label.setCursor(Qt.CursorShape.PointingHandCursor)
+
+            text_label.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+            text_label.setMaximumWidth(text_label.sizeHint().width())
+            return text_label
+
+        # For images without QR, extract only filename (without internal timestamp)
         display_content = self.content
         if self.item_type == "image":
             if getattr(self, 'display_name', None):
@@ -787,8 +836,11 @@ class ClipItem(QFrame):
                     self.actions_widget.hide()
             except Exception:
                 pass
-            from PyQt6.QtCore import QTimer
-            QTimer.singleShot(0, lambda c=self.content: self.clicked.emit(c))
+            if getattr(self, '_suppress_next_click', False):
+                self._suppress_next_click = False
+            else:
+                from PyQt6.QtCore import QTimer
+                QTimer.singleShot(0, lambda c=self.content: self.clicked.emit(c))
         super().mouseReleaseEvent(event)
 
     def enterEvent(self, event):
@@ -820,9 +872,19 @@ class ClipItem(QFrame):
     def eventFilter(self, obj, event):
         try:
             if obj == getattr(self, 'text_label', None) and self.item_type == "image":
-                if event.type() == QEvent.Type.MouseButtonPress and event.button() == Qt.MouseButton.LeftButton:
-                    self._start_renaming()
-                    return True
+                if self.qr_text:
+                    # Renaming is disabled for QR images.
+                    # URLs are handled by QLabel.linkActivated; long plain texts open TextPreviewDialog.
+                    if not self._qr_is_url and self._is_qr_text_truncated:
+                        if event.type() == QEvent.Type.MouseButtonPress and event.button() == Qt.MouseButton.LeftButton:
+                            self.text_preview_requested.emit(self.qr_text)
+                            return True
+                        if event.type() == QEvent.Type.MouseButtonRelease and event.button() == Qt.MouseButton.LeftButton:
+                            return True
+                else:
+                    if event.type() == QEvent.Type.MouseButtonPress and event.button() == Qt.MouseButton.LeftButton:
+                        self._start_renaming()
+                        return True
 
             if obj == getattr(self, 'pin_action_btn', None):
                 if getattr(self, 'pinned', False):

@@ -554,8 +554,13 @@ class PetraClipboard(QMainWindow, ClipboardManager, FilterManager, ConfigManager
         
         def matches(clip):
             if search_text:
-                if clip.get('type') == 'image' and clip.get('display_name'):
-                    searchable = clip['display_name'].lower()
+                if clip.get('type') == 'image':
+                    parts = []
+                    if clip.get('qr_text'):
+                        parts.append(str(clip['qr_text']).lower())
+                    if clip.get('display_name'):
+                        parts.append(str(clip['display_name']).lower())
+                    searchable = " ".join(parts) if parts else clip['content'].lower()
                 else:
                     searchable = clip['content'].lower()
                 if search_text not in searchable:
@@ -630,7 +635,15 @@ class PetraClipboard(QMainWindow, ClipboardManager, FilterManager, ConfigManager
         container_layout.setContentsMargins(15, 4, 15, 4)
         container_layout.setSpacing(0)
         
-        widget = ClipItem(clip['content'], clip['type'], clip['timestamp'], clip['pinned'], self, clip.get('display_name'))
+        widget = ClipItem(
+            clip['content'],
+            clip['type'],
+            clip['timestamp'],
+            clip['pinned'],
+            self,
+            clip.get('display_name'),
+            qr_text=clip.get('qr_text'),
+        )
         # Apply persisted copied state (if any) so the widget reflects copied appearance after refresh
         try:
             # Ensure transient states are cleared when creating the widget
@@ -671,10 +684,12 @@ class PetraClipboard(QMainWindow, ClipboardManager, FilterManager, ConfigManager
         widget.double_clicked.connect(self.paste_and_close)
         widget.delete_requested.connect(lambda: self.delete_clip(clip))
         widget.pin_toggled.connect(lambda: self.toggle_pin(clip))
-        # Connect signal for image or long text preview
+        # Connect signal for image, QR link, or long text preview
         if clip['type'] == 'image':
             widget.image_preview_requested.connect(self.show_image_preview)
             widget.rename_requested.connect(self._on_clip_renamed)
+            widget.qr_link_clicked.connect(self.open_qr_url)
+            widget.text_preview_requested.connect(self.show_text_preview)
         else:
             widget.text_preview_requested.connect(self.show_text_preview)
         
@@ -748,18 +763,62 @@ class PetraClipboard(QMainWindow, ClipboardManager, FilterManager, ConfigManager
             image = self.image_store.load_image(content)
             if image is None or image.isNull():
                 return
-            
+
+            qr_text = None
+            for c in getattr(self, 'clips', []):
+                if c.get('content') == content:
+                    qr_text = c.get('qr_text')
+                    break
+
+            qr_is_url = False
+            if qr_text:
+                from qr_decoder import is_qr_url
+                qr_is_url = is_qr_url(qr_text)
+
             from dialogs import ImagePreviewDialog
-            preview_dialog = ImagePreviewDialog(image, self)
+            preview_dialog = ImagePreviewDialog(
+                image, self, qr_text=qr_text, qr_is_url=qr_is_url
+            )
             preview_dialog.exec()
             should_save = getattr(preview_dialog, 'save_requested', False)
+            should_copy_qr = getattr(preview_dialog, 'copy_qr_requested', False)
             preview_dialog.setParent(None)
             preview_dialog.deleteLater()
             if should_save:
                 self.save_image_as(content)
+            elif should_copy_qr and qr_text:
+                if qr_is_url:
+                    from qr_decoder import strip_qr_url_prefix
+                    to_copy = strip_qr_url_prefix(qr_text)
+                else:
+                    to_copy = str(qr_text)
+                QApplication.clipboard().setText(to_copy)
             
         except Exception as e:
             print(f"Error al mostrar vista previa de imagen: {e}")
+
+    def open_qr_url(self, raw_url):
+        """Open a QR URL directly if safe, or warn first if it points to a risky Linux file/scheme."""
+        try:
+            from PyQt6.QtCore import QUrl
+            from PyQt6.QtGui import QDesktopServices
+            from qr_decoder import check_qr_url_risk, normalize_qr_url
+
+            is_risky, reason, indicator = check_qr_url_risk(raw_url)
+            if not is_risky:
+                QDesktopServices.openUrl(QUrl(normalize_qr_url(raw_url)))
+                return
+
+            from dialogs import QrSecurityAlertDialog
+            alert = QrSecurityAlertDialog(raw_url, reason, indicator, self)
+            accepted = (alert.exec() == alert.DialogCode.Accepted)
+            alert.setParent(None)
+            alert.deleteLater()
+
+            if accepted and reason != 'dangerous_scheme':
+                QDesktopServices.openUrl(QUrl(normalize_qr_url(raw_url)))
+        except Exception as e:
+            print(f"Error al abrir URL de QR: {e}")
 
     def save_image_as(self, content):
         """Abre el diálogo nativo Guardar como para exportar una imagen del portapapeles."""

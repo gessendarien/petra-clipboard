@@ -112,6 +112,8 @@ class ConfigManager:
                 
                 if 'display_name' in c:
                     item['display_name'] = c['display_name']
+                if c.get('qr_text'):
+                    item['qr_text'] = c['qr_text']
                 
                 # For images, ensure file is in persistent pinned_images/ and record relative path
                 if c['type'] == 'image' and hasattr(self, 'image_store'):
