@@ -279,9 +279,15 @@ class EmojiPickerMixin:
         emoji_layout.addWidget(recent_widget)
         
         # Visual separator
+        sep_color = '#444444'
+        if hasattr(self, 'themes_manager'):
+            try:
+                sep_color = self.themes_manager.get_theme_colors().get('scrollbar_handle', sep_color)
+            except Exception:
+                pass
         separator = QWidget()
         separator.setFixedHeight(1)
-        separator.setStyleSheet("background-color: #444;")
+        separator.setStyleSheet(f"background-color: {sep_color};")
         emoji_layout.addWidget(separator)
         emoji_layout.addSpacing(8)
         
@@ -403,6 +409,19 @@ class EmojiPickerMixin:
         recent_emojis = getattr(self, 'recent_emojis', [])[:16]
         emoji_font_name = getattr(self, '_emoji_font_name', None) or get_emoji_font()
 
+        colors = {}
+        if hasattr(self, 'themes_manager'):
+            try:
+                colors = self.themes_manager.get_theme_colors() or {}
+            except Exception:
+                colors = {}
+        empty_bg = colors.get('emoji_table', '#2a2a2a')
+        empty_border = colors.get('scrollbar_handle', '#444444')
+        empty_style = (
+            f"QPushButton {{ background-color: {empty_bg}; "
+            f"border: 1px dashed {empty_border}; border-radius: 8px; }}"
+        )
+
         for i, btn in enumerate(buttons):
             try:
                 try:
@@ -421,7 +440,7 @@ class EmojiPickerMixin:
                 else:
                     btn.setText("")
                     btn.setEnabled(False)
-                    btn.setStyleSheet("QPushButton { background-color: #2a2a2a; border: 1px dashed #444; }")
+                    btn.setStyleSheet(empty_style)
             except RuntimeError:
                 # Buttons were deleted after leaving the emoji tab
                 self.recent_emoji_buttons = []
