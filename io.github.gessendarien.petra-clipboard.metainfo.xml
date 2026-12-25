@@ -127,6 +127,12 @@
   </screenshots>
 
   <releases>
+    <release version="0.1.5" date="2026-12-24">
+      <description>
+        <p>Automatic QR code detection in copied images with safety alerts for risky links, scrollable preview for long texts, direct Save As button for copied images, plus Wayland/Flatpak compatibility and UI fixes.</p>
+        <p xml:lang="es">Detección automática de códigos QR en imágenes copiadas con alertas de seguridad ante enlaces riesgosos, vista previa para textos largos, botón para guardar imágenes copiadas como archivo, además de mejoras de compatibilidad en Wayland/Flatpak y correcciones visuales.</p>
+      </description>
+    </release>
     <release version="0.1.4" date="2026-11-23">
       <description>
         <p>New app icon, Flatpak GlobalShortcuts portal and HiDPI X11 cursor fix, Flathub update checker, and emoji picker and UI improvements.</p>

@@ -124,7 +124,7 @@ def _fix_flatpak_x11_hidpi_cursor():
 
 
 def main():
-    print("Petra Clipboard v0.1.4")
+    print("Petra Clipboard v0.1.5")
     # Enable faulthandler so Python prints stack traces on crashes (SIGSEGV)
     try:
         faulthandler.enable()
