@@ -412,6 +412,45 @@ class ImageStore:
         except Exception:
             pass
 
+    def retrieve_file_transfer(self, transfer_key: str) -> list[Path]:
+        """Resolve an org.freedesktop.portal.FileTransfer clipboard key into readable Paths.
+
+        Used inside Flatpak so image files copied with Ctrl+C from portal-aware
+        file managers can be imported without any --filesystem permission.
+        """
+        key = str(transfer_key or '').strip()
+        if not key:
+            return []
+        try:
+            from PyQt6.QtDBus import QDBusConnection, QDBusMessage
+
+            bus = QDBusConnection.sessionBus()
+            if not bus.isConnected():
+                return []
+
+            msg = QDBusMessage.createMethodCall(
+                'org.freedesktop.portal.Documents',
+                '/org/freedesktop/portal/documents',
+                'org.freedesktop.portal.FileTransfer',
+                'RetrieveFiles',
+            )
+            msg.setArguments([key, {}])
+            reply = bus.call(msg)
+            if reply.type() == QDBusMessage.MessageType.ReplyMessage and reply.arguments():
+                raw_files = reply.arguments()[0]
+                if isinstance(raw_files, (list, tuple)):
+                    paths = []
+                    for entry in raw_files:
+                        if not entry:
+                            continue
+                        p = Path(str(entry))
+                        if p.exists():
+                            paths.append(p)
+                    return paths
+        except Exception as e:
+            print(f"FileTransfer portal RetrieveFiles failed: {e}")
+        return []
+
     def export_for_clipboard(self, clip_id: str) -> Path | None:
         """Return a file path readable by other applications (portal on Flatpak)."""
         local_path = self.get_path(clip_id)

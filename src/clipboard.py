@@ -8,7 +8,7 @@ import re
 import hashlib
 
 from input_simulator import InputSimulator
-from image_store import ImageStore
+from image_store import ImageStore, VALID_IMAGE_EXTS
 
 class ImageTaskSignals(QObject):
     processed = pyqtSignal(str, object, str, str, object, object, object)
@@ -156,6 +156,52 @@ class ClipboardManager:
         except Exception as e:
             print(f"Error al inicializar portapapeles: {e}")
 
+    def _extract_portal_transfer_key(self, mime_data) -> str | None:
+        """Read the transfer key from application/vnd.portal.filetransfer if present."""
+        try:
+            if mime_data is not None and mime_data.hasFormat('application/vnd.portal.filetransfer'):
+                raw = bytes(mime_data.data('application/vnd.portal.filetransfer'))
+                key = raw.rstrip(b'\x00').decode('utf-8', errors='ignore').strip()
+                return key or None
+        except Exception:
+            pass
+        return None
+
+    def _enqueue_local_image(self, local_path: str) -> bool:
+        """Load a local/portal image file and dispatch ImageTask.
+
+        Returns True if the file was loaded or safely ignored (internal/duplicate),
+        or False if it could not be read (e.g. outside Flatpak sandbox).
+        """
+        if not local_path:
+            return False
+        if self.image_store.is_internal_path(local_path):
+            return True
+        if not local_path.lower().endswith(VALID_IMAGE_EXTS):
+            return False
+        try:
+            img = QImage(local_path)
+            if img.isNull():
+                return False
+
+            try:
+                key = (img.width(), img.height(), Path(local_path).stat().st_mtime)
+            except Exception:
+                key = (img.width(), img.height(), img.format())
+
+            if key in self.processing_keys:
+                return True
+
+            self.processing_keys.add(key)
+            image_name = Path(local_path).name or "Imagen.png"
+            task = ImageTask(img, key, image_name=image_name)
+            task.signals.processed.connect(self.on_image_processed)
+            self.thread_pool.start(task)
+            return True
+        except Exception as e:
+            print(f"Error al cargar imagen desde archivo: {e}")
+            return False
+
     def check_clipboard(self):
         if getattr(self, '_restoring_clipboard', False):
             return
@@ -165,6 +211,7 @@ class ClipboardManager:
             
             current = None
             clip_type = "text"  # Default
+            portal_key = self._extract_portal_transfer_key(mime_data)
             
             if mime_data.hasImage():
                 img = clipboard.image()
@@ -184,45 +231,45 @@ class ClipboardManager:
                 else:
                     print(f"✗ No se pudo capturar la imagen")
                     return
-            elif mime_data.hasUrls():
-                urls = mime_data.urls()
-                if urls:
-                    qurl = urls[0]
-                    local_path = qurl.toLocalFile()
-                    if local_path and self.image_store.is_internal_path(local_path):
-                        # Ignore files exported by Petra itself to avoid duplicate re-captures
-                        return
-                    if local_path and local_path.lower().endswith(('.png', '.jpg', '.jpeg', '.gif', '.bmp', '.webp')):
-                        # It is a local image - process it
-                        try:
-                            img = QImage(local_path)
-                            if img.isNull():
+            elif portal_key or mime_data.hasUrls():
+                # 1. Try org.freedesktop.portal.FileTransfer first when present
+                #    (works inside Flatpak sandbox without --filesystem permissions)
+                if portal_key:
+                    portal_paths = self.image_store.retrieve_file_transfer(portal_key)
+                    if portal_paths:
+                        for p in portal_paths:
+                            p_str = str(p)
+                            if self.image_store.is_internal_path(p_str):
                                 return
-
-                            try:
-                                key = (img.width(), img.height(), Path(local_path).stat().st_mtime)
-                            except Exception:
-                                key = (img.width(), img.height(), img.format())
-
-                            if key in self.processing_keys:
-                                return
-
-                            self.processing_keys.add(key)
-                            image_name = Path(local_path).name or "Imagen"
-                            task = ImageTask(img, key, image_name=image_name)
-                            task.signals.processed.connect(self.on_image_processed)
-                            self.thread_pool.start(task)
-                        except Exception as e:
-                            print(f"Error al cargar imagen desde archivo: {e}")
-                    elif qurl.toString().startswith('file:///'):
-                        # It is a local file (not image) - ignore
-                        # Files copied from explorer generate file:///
-                        # and we don't want to save them as URLs
+                            if p_str.lower().endswith(VALID_IMAGE_EXTS):
+                                if self._enqueue_local_image(p_str):
+                                    return
+                        # Valid file transfer with no image files (e.g. PDFs/docs) -> ignore
                         return
-                    else:
-                        # It is a real URL (http://, https://, etc.)
-                        current = qurl.toString()
-                        clip_type = "url"
+
+                # 2. Fall back to standard text/uri-list URLs (native installs or web URLs)
+                if mime_data.hasUrls():
+                    urls = mime_data.urls()
+                    if urls:
+                        qurl = urls[0]
+                        local_path = qurl.toLocalFile()
+                        if local_path and self.image_store.is_internal_path(local_path):
+                            # Ignore files exported by Petra itself to avoid duplicate re-captures
+                            return
+                        if local_path and local_path.lower().endswith(VALID_IMAGE_EXTS):
+                            self._enqueue_local_image(local_path)
+                            return
+                        elif qurl.toString().startswith('file:///'):
+                            # It is a local file (not image) - ignore
+                            # Files copied from explorer generate file:///
+                            # and we don't want to save them as URLs
+                            return
+                        else:
+                            # It is a real URL (http://, https://, etc.)
+                            current = qurl.toString()
+                            clip_type = "url"
+                else:
+                    return
             elif mime_data.hasText():
                 current = mime_data.text()
                 if not self._is_valid_text(current):
