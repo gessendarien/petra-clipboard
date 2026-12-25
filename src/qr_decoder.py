@@ -40,8 +40,12 @@ def _candidate_lib_paths():
     yield "/app/lib/libZXing.so.3"
     yield "/app/lib/libZXing.so"
 
-    # Local source/dev paths
+    # Bundled lib path (e.g. /opt/petra/lib in .deb or local repo lib/)
     repo_root = Path(__file__).resolve().parent.parent
+    yield str(repo_root / "lib" / "libZXing.so.3")
+    yield str(repo_root / "lib" / "libZXing.so")
+
+    # Local source/dev paths
     yield str(repo_root / ".cache" / "zxing-lib" / "libZXing.so.3")
     yield str(repo_root / ".cache" / "zxing-lib" / "libZXing.so")
     yield str(Path(__file__).resolve().parent / "libZXing.so.3")

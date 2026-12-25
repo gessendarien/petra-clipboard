@@ -18,6 +18,11 @@ APPIMAGETOOL_URL="https://github.com/AppImage/appimagetool/releases/download/con
 PYTHON_STANDALONE_URL="https://github.com/indygreg/python-build-standalone/releases/download/20240224/cpython-3.11.8+20240224-x86_64-unknown-linux-gnu-install_only.tar.gz"
 APPIMAGETOOL_CACHE=".cache/appimagetool"
 PYTHON_CACHE=".cache/cpython-standalone.tar.gz"
+ZXING_VERSION="2.3.0"
+ZXING_URL="https://github.com/zxing-cpp/zxing-cpp/archive/refs/tags/v${ZXING_VERSION}.tar.gz"
+ZXING_SHA256="64e4139103fdbc57752698ee15b5f0b0f7af9a0331ecbdc492047e0772c417ba"
+ZXING_TARBALL=".cache/zxing-v${ZXING_VERSION}.tar.gz"
+ZXING_LIB_DIR=".cache/zxing-lib"
 
 # ANSI Colors
 RED='\033[0;31m'
@@ -34,6 +39,65 @@ print_header() {
 
 ensure_output_dir() {
     mkdir -p "$OUTPUT_DIR"
+}
+
+ensure_zxing_lib() {
+    if [ -f "$ZXING_LIB_DIR/libZXing.so.3" ]; then
+        echo -e "${GREEN}Using cached libZXing.so.3 in $ZXING_LIB_DIR${NC}"
+        return 0
+    fi
+
+    echo "Building libZXing.so (zxing-cpp v${ZXING_VERSION} with C API)..."
+    mkdir -p .cache "$ZXING_LIB_DIR"
+
+    if [ ! -f "$ZXING_TARBALL" ]; then
+        if ! curl -fsSL "$ZXING_URL" -o "$ZXING_TARBALL"; then
+            echo -e "${YELLOW}Warning: Could not download zxing-cpp; QR detection will be unavailable in this bundle.${NC}"
+            return 1
+        fi
+    fi
+
+    if command -v sha256sum &> /dev/null; then
+        echo "${ZXING_SHA256}  ${ZXING_TARBALL}" | sha256sum -c - >/dev/null || {
+            echo -e "${RED}SHA-256 mismatch for $ZXING_TARBALL${NC}"
+            rm -f "$ZXING_TARBALL"
+            return 1
+        }
+    fi
+
+    local WORK_DIR
+    WORK_DIR=$(mktemp -d)
+    mkdir -p "$WORK_DIR/src" "$WORK_DIR/build"
+    tar -xzf "$ZXING_TARBALL" -C "$WORK_DIR/src" --strip-components=1
+
+    if command -v cmake &> /dev/null && command -v g++ &> /dev/null; then
+        cmake -S "$WORK_DIR/src/core" -B "$WORK_DIR/build" \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DBUILD_SHARED_LIBS=ON \
+            -DZXING_READERS=ON \
+            -DZXING_WRITERS=OFF \
+            -DZXING_C_API=ON >/dev/null && \
+        cmake --build "$WORK_DIR/build" -j"$(nproc)" >/dev/null && \
+        cp -a "$WORK_DIR/build"/libZXing.so* "$ZXING_LIB_DIR/"
+    elif flatpak info org.kde.Sdk//6.11 &> /dev/null; then
+        flatpak run --runtime=org.kde.Sdk//6.11 --filesystem="$WORK_DIR:rw" \
+            --command=sh org.kde.Sdk//6.11 -c "
+            cmake -G Ninja -S '$WORK_DIR/src/core' -B '$WORK_DIR/build' \
+                -DCMAKE_BUILD_TYPE=Release \
+                -DBUILD_SHARED_LIBS=ON \
+                -DZXING_READERS=ON \
+                -DZXING_WRITERS=OFF \
+                -DZXING_C_API=ON && \
+            ninja -C '$WORK_DIR/build' -j\$(nproc)" >/dev/null && \
+        cp -a "$WORK_DIR/build"/libZXing.so* "$ZXING_LIB_DIR/"
+    else
+        echo -e "${YELLOW}Warning: cmake/g++ (or org.kde.Sdk//6.11) not found; skipping libZXing build.${NC}"
+        rm -rf "$WORK_DIR"
+        return 1
+    fi
+
+    rm -rf "$WORK_DIR"
+    [ -f "$ZXING_LIB_DIR/libZXing.so.3" ]
 }
 
 # ─────────────────────────────────────
@@ -243,6 +307,11 @@ create_appimage() {
     popd >/dev/null
     rm -rf "$XCB_TEMP"
 
+    # ── Bundle libZXing (C API) for offline QR code detection ──
+    if ensure_zxing_lib; then
+        cp -a "$ZXING_LIB_DIR"/libZXing.so* "$APPDIR/usr/lib/"
+    fi
+
     # ── AppRun ──
     cat > "$APPDIR/AppRun" << 'APPRUN_EOF'
 #!/bin/bash
@@ -345,6 +414,10 @@ EOF
     # ── Copy Application Files ──
     cp -r src icons "$DEB_BUILD_DIR/opt/petra/"
     cp global-version.txt "$DEB_BUILD_DIR/opt/petra/"
+    if ensure_zxing_lib; then
+        mkdir -p "$DEB_BUILD_DIR/opt/petra/lib"
+        cp -a "$ZXING_LIB_DIR"/libZXing.so* "$DEB_BUILD_DIR/opt/petra/lib/"
+    fi
     
     # Clean pycache if exists
     find "$DEB_BUILD_DIR/opt/petra" -name "__pycache__" -type d -exec rm -rf {} + 2>/dev/null || true

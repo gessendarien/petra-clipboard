@@ -16,6 +16,7 @@ finish-args:
   - --talk-name=org.kde.StatusNotifierWatcher
 cleanup:
   - /include
+  - /lib/cmake
   - /lib/pkgconfig
   - /share/man
   - /share/doc
@@ -54,6 +55,26 @@ modules:
           project-id: 8648
           stable-only: true
           url-template: https://github.com/jordansissel/xdotool/archive/refs/tags/v$version.tar.gz
+  - name: zxing-cpp
+    buildsystem: cmake-ninja
+    subdir: core
+    config-opts:
+      - -DCMAKE_BUILD_TYPE=Release
+      - -DBUILD_SHARED_LIBS=ON
+      - -DZXING_READERS=ON
+      - -DZXING_WRITERS=OFF
+      - -DZXING_C_API=ON
+    sources:
+      - type: archive
+        url: https://github.com/zxing-cpp/zxing-cpp/archive/refs/tags/v2.3.0.tar.gz
+        sha256: 64e4139103fdbc57752698ee15b5f0b0f7af9a0331ecbdc492047e0772c417ba
+        x-checker-data:
+          type: anitya
+          project-id: 101246
+          stable-only: true
+          versions:
+            <: 3.0.0
+          url-template: https://github.com/zxing-cpp/zxing-cpp/archive/refs/tags/v$version.tar.gz
   - name: petra
     buildsystem: autotools
     no-autogen: true
