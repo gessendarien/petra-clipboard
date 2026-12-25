@@ -296,32 +296,39 @@ class SettingsDialog(QDialog):
         self.open_pos_combo.addItem("Derecha de pantalla", 'right')
         grid_layout.addWidget(self.open_pos_combo, 2, 1)
 
-        # 4. Shortcut
-        self.shortcut_label = QLabel("Shortcut:")
-        self.shortcut_label.setObjectName("settings_label")
-        grid_layout.addWidget(self.shortcut_label, 3, 0)
-        
-        self.shortcut_combo = QComboBox()
-        self.shortcut_combo.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
-        self.shortcut_combo.setFixedWidth(180)
-        
-        # Common shortcuts options
-        common_shortcuts = [
-            "Super + v",
-            "Ctrl + Alt + v",
-            "Alt + v",
-            "Alt + z",
-            "Alt + x",
-            "Alt + space"
-        ]
-        self.shortcut_combo.addItems(common_shortcuts)
-        grid_layout.addWidget(self.shortcut_combo, 3, 1)
+        # 4. Shortcut (hidden on Flatpak Wayland compositors without GlobalShortcuts portal)
+        sm = getattr(self.parent(), 'shortcut_manager', None) if self.parent() else None
+        manual_shortcut = is_running_in_flatpak() and bool(getattr(sm, 'requires_manual_setup', False))
 
-        self.shortcut_error_label = QLabel("✖")
-        self.shortcut_error_label.setObjectName("shortcut_error_label")
-        self.shortcut_error_label.setStyleSheet("color: #ef4444; font-weight: bold;")
-        self.shortcut_error_label.hide()
-        grid_layout.addWidget(self.shortcut_error_label, 3, 2)
+        self.shortcut_label = None
+        self.shortcut_combo = None
+        self.shortcut_error_label = None
+        if not manual_shortcut:
+            self.shortcut_label = QLabel("Shortcut:")
+            self.shortcut_label.setObjectName("settings_label")
+            grid_layout.addWidget(self.shortcut_label, 3, 0)
+            
+            self.shortcut_combo = QComboBox()
+            self.shortcut_combo.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
+            self.shortcut_combo.setFixedWidth(180)
+            
+            # Common shortcuts options
+            common_shortcuts = [
+                "Super + v",
+                "Ctrl + Alt + v",
+                "Alt + v",
+                "Alt + z",
+                "Alt + x",
+                "Alt + space"
+            ]
+            self.shortcut_combo.addItems(common_shortcuts)
+            grid_layout.addWidget(self.shortcut_combo, 3, 1)
+
+            self.shortcut_error_label = QLabel("✖")
+            self.shortcut_error_label.setObjectName("shortcut_error_label")
+            self.shortcut_error_label.setStyleSheet("color: #ef4444; font-weight: bold;")
+            self.shortcut_error_label.hide()
+            grid_layout.addWidget(self.shortcut_error_label, 3, 2)
 
         # Align grid to the left
         grid_container = QWidget()
@@ -336,8 +343,7 @@ class SettingsDialog(QDialog):
         # both the GlobalShortcuts portal and X11 key grabbing.
         self.flatpak_shortcut_hint = None
         dialog_height = 420
-        sm = getattr(self.parent(), 'shortcut_manager', None) if self.parent() else None
-        if is_running_in_flatpak() and bool(getattr(sm, 'requires_manual_setup', False)):
+        if manual_shortcut:
             self.flatpak_shortcut_hint = QLabel()
             self.flatpak_shortcut_hint.setObjectName("settings_label")
             self.flatpak_shortcut_hint.setWordWrap(True)
@@ -350,7 +356,6 @@ class SettingsDialog(QDialog):
             self.flatpak_shortcut_hint.setStyleSheet("font-size: 11px; background: transparent;")
             self.flatpak_shortcut_hint.linkActivated.connect(self._on_open_flatpak_support)
             layout.addWidget(self.flatpak_shortcut_hint)
-            dialog_height += 32
         # 5 & 6. Max History and Max Images (Grid aligned)
         limits_container = QWidget()
         limits_layout = QGridLayout(limits_container)
@@ -607,7 +612,7 @@ class SettingsDialog(QDialog):
                     self.wayland_auto_paste_cb.setChecked(self._initial_wayland_auto_paste)
                 
                 sc = getattr(parent, 'shortcut', 'Alt + space')
-                if sc:
+                if sc and self.shortcut_combo is not None:
                     # Normalize string to match options
                     sc_str = str(sc).strip()
                     index = self.shortcut_combo.findText(sc_str, Qt.MatchFlag.MatchFixedString)
@@ -762,7 +767,8 @@ class SettingsDialog(QDialog):
                     else:
                         disable_autostart()
                         
-                parent.shortcut = self.shortcut_combo.currentText()
+                if self.shortcut_combo is not None:
+                    parent.shortcut = self.shortcut_combo.currentText()
 
                 # Handle Wayland RemoteDesktop auto-paste toggle
                 if getattr(self, 'wayland_auto_paste_cb', None) is not None:
@@ -788,12 +794,14 @@ class SettingsDialog(QDialog):
                 if hasattr(parent, 'apply_theme'):
                     parent.apply_theme()
                 
-                if hasattr(parent, 'shortcut_manager'):
+                # Update global shortcut when automatic registration is active
+                if self.shortcut_combo is not None and hasattr(parent, 'shortcut_manager'):
                     success = parent.shortcut_manager.register_global_hotkey(parent.shortcut)
                     if not success:
-                        self.shortcut_error_label.show()
+                        if self.shortcut_error_label is not None:
+                            self.shortcut_error_label.show()
                         return
-                    else:
+                    elif self.shortcut_error_label is not None:
                         self.shortcut_error_label.hide()
         except Exception as e:
             print(f"DEBUG: Error saving settings: {e}")
@@ -813,11 +821,11 @@ class SettingsDialog(QDialog):
             if hasattr(self, 'show_clear_cb'):
                 self.show_clear_cb.setText(t.get('show_clear', self.show_clear_cb.text()))
                 
-            if hasattr(self, 'shortcut_label'):
+            if getattr(self, 'shortcut_label', None) is not None:
                 self.shortcut_label.setText(t.get('shortcut', self.shortcut_label.text()))
                 self.shortcut_label.setToolTip(t.get('shortcut_tooltip', ''))
                 
-            if hasattr(self, 'shortcut_error_label'):
+            if getattr(self, 'shortcut_error_label', None) is not None:
                 self.shortcut_error_label.setToolTip(t.get('shortcut_error', ''))
 
             if getattr(self, 'flatpak_shortcut_hint', None) is not None:
