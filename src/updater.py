@@ -39,7 +39,6 @@ APP_VERSION: str = _read_version()
 GITHUB_API_URL = (
     "https://api.github.com/repos/gessendarien/petra-clipboard/releases/latest"
 )
-FLATHUB_API_BASE = "https://flathub.org/api/v2/appstream/"
 DEFAULT_FLATPAK_ID = "io.github.gessendarien.petra-clipboard"
 
 
@@ -83,35 +82,6 @@ def fetch_latest_version() -> str | None:
     if data and "tag_name" in data:
         tag = data["tag_name"]
         return tag.lstrip("v")
-    return None
-
-
-def fetch_latest_flathub_version(app_id: str | None = None) -> str | None:
-    """Return the latest stable release version published on Flathub, or *None*."""
-    flatpak_id = app_id or os.environ.get("FLATPAK_ID") or DEFAULT_FLATPAK_ID
-    url = f"{FLATHUB_API_BASE}{flatpak_id}"
-    try:
-        req = urllib.request.Request(
-            url,
-            headers={"Accept": "application/json"},
-        )
-        with urllib.request.urlopen(req, timeout=5) as resp:
-            data = json.loads(resp.read().decode())
-    except Exception:
-        return None
-
-    releases = data.get("releases") if isinstance(data, dict) else None
-    if not isinstance(releases, list):
-        return None
-
-    for rel in releases:
-        if not isinstance(rel, dict):
-            continue
-        if rel.get("type") == "development":
-            continue
-        ver = rel.get("version")
-        if ver:
-            return str(ver).lstrip("v")
     return None
 
 
@@ -211,14 +181,10 @@ class UpdateChecker(QThread):
     no_update = pyqtSignal()
 
     def run(self):
-        install_type = detect_install_type()
-        if install_type == "flatpak":
-            # In Flatpak, check Flathub exclusively (never GitHub Releases).
-            latest = fetch_latest_flathub_version()
-            if latest and is_newer(latest, APP_VERSION):
-                self.update_available.emit(latest)
-            else:
-                self.no_update.emit()
+        if detect_install_type() == "flatpak":
+            # Flatpak updates are managed exclusively by Flathub / software store;
+            # never perform network update checks inside the Flatpak sandbox.
+            self.no_update.emit()
             return
 
         latest = fetch_latest_version()

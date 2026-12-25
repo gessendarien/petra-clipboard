@@ -71,8 +71,10 @@ class PetraClipboard(QMainWindow, ClipboardManager, FilterManager, ConfigManager
         self._setup_update_checker()
 
     def _setup_update_checker(self):
-        """Launch a background update check 3 seconds after startup."""
-        from updater import UpdateChecker
+        """Launch a background update check 3 seconds after startup (disabled in Flatpak)."""
+        from updater import UpdateChecker, detect_install_type
+        if detect_install_type() == "flatpak":
+            return
         self._update_checker = UpdateChecker(self)
         self._update_checker.update_available.connect(self._on_update_available)
         QTimer.singleShot(3000, self._update_checker.start)

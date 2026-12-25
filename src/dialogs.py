@@ -618,7 +618,8 @@ class SettingsDialog(QDialog):
                 'shortcut_error': "Error al registrar el atajo. Es posible que otra aplicación ya lo esté usando.",
                 'flatpak_shortcut_hint': "En Flatpak, asigna el atajo desde la configuración de teclado de tu escritorio con este comando:\n{cmd}",
                 'tooltip_update': 'Nueva versión disponible',
-                'tooltip_no_update': 'Tienes la ultima versión disponible'
+                'tooltip_no_update': 'Tienes la ultima versión disponible',
+                'tooltip_flatpak_about': 'Versión y créditos'
             },
             'en': {
                 'title': 'Settings',
@@ -642,7 +643,8 @@ class SettingsDialog(QDialog):
                 'shortcut_error': "Error registering shortcut. Another application might be using it.",
                 'flatpak_shortcut_hint': "On Flatpak, set the shortcut in your desktop keyboard settings using this command:\n{cmd}",
                 'tooltip_update': 'New version available',
-                'tooltip_no_update': 'You have the latest version'
+                'tooltip_no_update': 'You have the latest version',
+                'tooltip_flatpak_about': 'Version & credits'
             }
         }
 
@@ -755,7 +757,9 @@ class SettingsDialog(QDialog):
                 self.lang_label.setText(t.get('language', self.lang_label.text()))
                 
             if hasattr(self, 'github_btn'):
-                if getattr(self, '_update_anim_active', False):
+                if is_running_in_flatpak():
+                    self.github_btn.setToolTip(t.get('tooltip_flatpak_about', 'Versión y créditos'))
+                elif getattr(self, '_update_anim_active', False):
                     self.github_btn.setToolTip(t.get('tooltip_update', 'Nueva versión disponible'))
                 else:
                     self.github_btn.setToolTip(t.get('tooltip_no_update', 'Tienes la ultima versión disponible'))
@@ -976,11 +980,13 @@ class UpdateDialog(QDialog):
     TRANSLATIONS = {
         'es': {
             'window_title': 'Actualización',
+            'about_title': 'Acerca de Petra',
+            'version_label': 'Versión {version}',
             'update_available': 'Nueva versión disponible {version}',
             'up_to_date': 'Tienes la última versión {version}',
             'snap_available': 'Nueva versión {version} disponible en la tienda de aplicaciones',
             'snap_up_to_date': 'Tienes la última versión {version}',
-            'flatpak_update_hint': 'Para instalarla, ve a tu gestor de software y actualiza la aplicación.',
+            'flatpak_update_hint': 'Las actualizaciones se realizan desde tu gestor de software.',
             'no_remind': 'No volver a recordar',
             'credits': 'Créditos',
             'update': 'Actualizar',
@@ -989,11 +995,13 @@ class UpdateDialog(QDialog):
         },
         'en': {
             'window_title': 'Update',
+            'about_title': 'About Petra',
+            'version_label': 'Version {version}',
             'update_available': 'New version available {version}',
             'up_to_date': 'You have the latest version {version}',
             'snap_available': 'New version {version} available in the app store',
             'snap_up_to_date': 'You have the latest version {version}',
-            'flatpak_update_hint': 'To install it, open your software manager and update the application.',
+            'flatpak_update_hint': 'Updates are handled through your software manager.',
             'no_remind': 'Don\'t remind me again',
             'credits': 'Credits',
             'update': 'Update',
@@ -1017,7 +1025,7 @@ class UpdateDialog(QDialog):
 
         self.setFixedWidth(380)
         self.setModal(True)
-        self.setWindowTitle(self.t['window_title'])
+        self.setWindowTitle(self.t['about_title'] if install_type == 'flatpak' else self.t['window_title'])
         self.setObjectName("SettingsDialog")
         self._apply_theme_style(parent, theme_id)
 
@@ -1026,7 +1034,9 @@ class UpdateDialog(QDialog):
         layout.setSpacing(12)
 
         # ── Title label ──
-        if version:
+        if install_type == 'flatpak':
+            title = QLabel(self.t['version_label'].format(version=current_version))
+        elif version:
             title = QLabel(self.t['update_available'].format(version=version))
         else:
             title = QLabel(self.t['up_to_date'].format(version=current_version))
@@ -1040,12 +1050,11 @@ class UpdateDialog(QDialog):
 
         # ── Body (depends on install_type) ──
         if install_type == 'flatpak':
-            if version:
-                body = QLabel(self.t['flatpak_update_hint'])
-                body.setObjectName("settings_label")
-                body.setAlignment(Qt.AlignmentFlag.AlignCenter)
-                body.setWordWrap(True)
-                layout.addWidget(body)
+            body = QLabel(self.t['flatpak_update_hint'])
+            body.setObjectName("settings_label")
+            body.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            body.setWordWrap(True)
+            layout.addWidget(body)
         elif install_type == 'snap':
             if version:
                 body = QLabel(self.t['snap_available'].format(version=version))
