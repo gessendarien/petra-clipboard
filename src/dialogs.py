@@ -389,6 +389,16 @@ class SettingsDialog(QDialog):
         self.autostart_cb = QCheckBox("Iniciar con el sistema")
         self.autostart_cb.setObjectName("settings_checkbox")
         layout.addWidget(self.autostart_cb)
+
+        # Wayland direct auto-paste via RemoteDesktop portal (Wayland sessions only)
+        self.wayland_auto_paste_cb = None
+        sim = getattr(self.parent(), 'input_simulator', None) if self.parent() else None
+        if sim is not None and getattr(sim, 'display_server', None) == 'wayland':
+            self.setFixedSize(400, 455)
+            self.wayland_auto_paste_cb = QCheckBox("Pegado directo en Wayland (permiso de teclado)")
+            self.wayland_auto_paste_cb.setObjectName("settings_checkbox")
+            layout.addWidget(self.wayland_auto_paste_cb)
+
         layout.addStretch()
 
         # Buttons
@@ -579,6 +589,10 @@ class SettingsDialog(QDialog):
                 # Check if autostart is enabled
                 self._initial_autostart = is_autostart_enabled(getattr(parent, 'config', None))
                 self.autostart_cb.setChecked(self._initial_autostart)
+
+                if getattr(self, 'wayland_auto_paste_cb', None) is not None:
+                    self._initial_wayland_auto_paste = bool(getattr(parent, 'wayland_auto_paste', False))
+                    self.wayland_auto_paste_cb.setChecked(self._initial_wayland_auto_paste)
                 
                 sc = getattr(parent, 'shortcut', 'Alt + space')
                 if sc:
@@ -613,6 +627,8 @@ class SettingsDialog(QDialog):
                 'pos_left': "Izquierda de pantalla",
                 'pos_right': "Derecha de pantalla",
                 'autostart': "Iniciar con el sistema",
+                'wayland_auto_paste': "Pegado directo en Wayland (permiso de teclado)",
+                'wayland_auto_paste_tooltip': "Usa el portal RemoteDesktop para pegar automáticamente (Ctrl+V). En GNOME puede mostrarse un indicador en la barra superior mientras la sesión esté activa.",
                 'shortcut': "⚠ Atajo:",
                 'shortcut_tooltip': "Algunos atajos pueden entrar en conflicto con otros programas y hacer que Petra no responda correctamente",
                 'shortcut_error': "Error al registrar el atajo. Es posible que otra aplicación ya lo esté usando.",
@@ -638,6 +654,8 @@ class SettingsDialog(QDialog):
                 'pos_left': "Left of screen",
                 'pos_right': "Right of screen",
                 'autostart': "Start with system",
+                'wayland_auto_paste': "Direct paste on Wayland (keyboard permission)",
+                'wayland_auto_paste_tooltip': "Uses the RemoteDesktop portal for automatic pasting (Ctrl+V). GNOME may show a top-bar indicator while the session is active.",
                 'shortcut': "⚠ Shortcut:",
                 'shortcut_tooltip': "Some shortcuts may conflict with other programs and cause Petra to become unresponsive",
                 'shortcut_error': "Error registering shortcut. Another application might be using it.",
@@ -703,6 +721,17 @@ class SettingsDialog(QDialog):
                         disable_autostart()
                         
                 parent.shortcut = self.shortcut_combo.currentText()
+
+                # Handle Wayland RemoteDesktop auto-paste toggle
+                if getattr(self, 'wayland_auto_paste_cb', None) is not None:
+                    desired_wayland_paste = bool(self.wayland_auto_paste_cb.isChecked())
+                    parent.wayland_auto_paste = desired_wayland_paste
+                    if desired_wayland_paste:
+                        if hasattr(parent, '_start_wayland_auto_paste'):
+                            parent._start_wayland_auto_paste()
+                    else:
+                        if hasattr(parent, '_stop_wayland_auto_paste'):
+                            parent._stop_wayland_auto_paste()
 
                 
                 parent.config['language'] = parent.language
@@ -783,6 +812,13 @@ class SettingsDialog(QDialog):
             
             if hasattr(self, 'autostart_cb'):
                 self.autostart_cb.setText(t.get('autostart', self.autostart_cb.text()))
+            if getattr(self, 'wayland_auto_paste_cb', None) is not None:
+                self.wayland_auto_paste_cb.setText(
+                    t.get('wayland_auto_paste', self.wayland_auto_paste_cb.text())
+                )
+                self.wayland_auto_paste_cb.setToolTip(
+                    t.get('wayland_auto_paste_tooltip', '')
+                )
                 
             if hasattr(self, 'save_btn'):
                 self.save_btn.setText(t.get('save', self.save_btn.text()))

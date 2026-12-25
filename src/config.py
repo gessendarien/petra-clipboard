@@ -26,6 +26,8 @@ class ConfigManager:
         self.theme = 'zorin'
         self.recent_emojis = []
         self.open_position = 'center'  # 'mouse', 'center', 'left', 'right'
+        self.wayland_auto_paste = False
+        self.wayland_remote_desktop_token = ''
         
         self.load_config()
 
@@ -46,7 +48,9 @@ class ConfigManager:
             'show_pin_btn': True,    # Ensure this is enabled by default
             'theme': 'zorin',
             'recent_emojis': [],
-            'open_position': 'center'
+            'open_position': 'center',
+            'wayland_auto_paste': False,
+            'wayland_remote_desktop_token': ''
         }
 
         self.is_first_run = False
@@ -78,6 +82,8 @@ class ConfigManager:
         self.theme = self.config.get('theme', default.get('theme', 'dark'))
         self.recent_emojis = list(self.config.get('recent_emojis', []))[:16]
         self.open_position = self.config.get('open_position', 'mouse')
+        self.wayland_auto_paste = bool(self.config.get('wayland_auto_paste', False))
+        self.wayland_remote_desktop_token = str(self.config.get('wayland_remote_desktop_token', '') or '')
 
     def save_config(self):
         try:
@@ -93,6 +99,10 @@ class ConfigManager:
             self.config['theme'] = getattr(self, 'theme', 'dark')
             self.config['recent_emojis'] = getattr(self, 'recent_emojis', [])[:16]
             self.config['open_position'] = getattr(self, 'open_position', 'mouse')
+            self.config['wayland_auto_paste'] = bool(getattr(self, 'wayland_auto_paste', False))
+            self.config['wayland_remote_desktop_token'] = str(
+                getattr(self, 'wayland_remote_desktop_token', '') or ''
+            )
             
             with open(self.config_file, 'w') as f:
                 json.dump(self.config, f, indent=2, ensure_ascii=False)

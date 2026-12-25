@@ -394,8 +394,15 @@ class EmojiPickerMixin:
             QTimer.singleShot(500, self.clear_emoji_flags)
         else:
             try:
-                self.input_simulator.simulate_alt_tab()
-                QTimer.singleShot(150, self.simulate_paste)
+                if (
+                    getattr(self.input_simulator, 'display_server', None) == 'wayland'
+                    and not getattr(self, 'window_pinned', False)
+                ):
+                    self.hide()
+                    QTimer.singleShot(150, self.simulate_paste)
+                else:
+                    self.input_simulator.simulate_alt_tab()
+                    QTimer.singleShot(150, self.simulate_paste)
                 QTimer.singleShot(500, self.clear_emoji_flags)
             except Exception as e:
                 print(f"Error al cambiar foco: {e}")

@@ -70,6 +70,49 @@ class PetraClipboard(QMainWindow, ClipboardManager, FilterManager, ConfigManager
         self._update_checker = None
         self._setup_update_checker()
 
+        # ── Wayland RemoteDesktop auto-paste (opt-in, Wayland only) ──
+        if (
+            getattr(self.input_simulator, 'display_server', None) == 'wayland'
+            and getattr(self, 'wayland_auto_paste', False)
+            and os.environ.get('PETRA_MANUAL_PASTE') != '1'
+        ):
+            self._start_wayland_auto_paste()
+
+    def _start_wayland_auto_paste(self):
+        """Request or restore a Wayland RemoteDesktop keyboard session."""
+        if getattr(self.input_simulator, 'display_server', None) != 'wayland':
+            return
+        token = getattr(self, 'wayland_remote_desktop_token', '') or None
+
+        def _on_ready(ok, new_token):
+            def _apply():
+                if ok:
+                    if new_token and new_token != getattr(self, 'wayland_remote_desktop_token', ''):
+                        self.wayland_remote_desktop_token = new_token
+                        self.save_config()
+                else:
+                    # User denied or portal unavailable -> fall back cleanly to manual paste
+                    self.wayland_auto_paste = False
+                    if token:
+                        self.wayland_remote_desktop_token = ''
+                    self.save_config()
+            QTimer.singleShot(0, _apply)
+
+        def _on_closed():
+            # Session stopped externally (e.g. GNOME top-bar indicator) -> stay in manual mode
+            pass
+
+        self.input_simulator.enable_wayland_portal(
+            restore_token=token,
+            on_ready=_on_ready,
+            on_closed=_on_closed,
+        )
+
+    def _stop_wayland_auto_paste(self):
+        """Close the active Wayland RemoteDesktop session."""
+        if hasattr(self, 'input_simulator'):
+            self.input_simulator.disable_wayland_portal()
+
     def _setup_update_checker(self):
         """Launch a background update check 3 seconds after startup (disabled in Flatpak)."""
         from updater import UpdateChecker, detect_install_type
@@ -509,6 +552,8 @@ class PetraClipboard(QMainWindow, ClipboardManager, FilterManager, ConfigManager
             self.timer.stop()
         if hasattr(self, 'shortcut_manager'):
             self.shortcut_manager.cleanup_fifo()
+        if hasattr(self, 'input_simulator'):
+            self.input_simulator.close()
         if hasattr(self, 'image_store'):
             self.image_store.clear_session()
         if getattr(self, '_copied_toast', None) is not None:
