@@ -1022,7 +1022,6 @@ class UpdateDialog(QDialog):
             'up_to_date': 'Tienes la última versión {version}',
             'snap_available': 'Nueva versión {version} disponible en la tienda de aplicaciones',
             'snap_up_to_date': 'Tienes la última versión {version}',
-            'flatpak_update_hint': 'Las actualizaciones se realizan desde tu gestor de software.',
             'no_remind': 'No volver a recordar',
             'credits': 'Créditos',
             'update': 'Actualizar',
@@ -1037,7 +1036,6 @@ class UpdateDialog(QDialog):
             'up_to_date': 'You have the latest version {version}',
             'snap_available': 'New version {version} available in the app store',
             'snap_up_to_date': 'You have the latest version {version}',
-            'flatpak_update_hint': 'Updates are handled through your software manager.',
             'no_remind': 'Don\'t remind me again',
             'credits': 'Credits',
             'update': 'Update',
@@ -1085,13 +1083,7 @@ class UpdateDialog(QDialog):
         store_managed = install_type in ('snap', 'flatpak')
 
         # ── Body (depends on install_type) ──
-        if install_type == 'flatpak':
-            body = QLabel(self.t['flatpak_update_hint'])
-            body.setObjectName("settings_label")
-            body.setAlignment(Qt.AlignmentFlag.AlignCenter)
-            body.setWordWrap(True)
-            layout.addWidget(body)
-        elif install_type == 'snap':
+        if install_type == 'snap':
             if version:
                 body = QLabel(self.t['snap_available'].format(version=version))
             else:
