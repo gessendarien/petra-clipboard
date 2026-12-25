@@ -1063,7 +1063,8 @@ class PetraClipboard(QMainWindow, ClipboardManager, FilterManager, ConfigManager
             for c in getattr(self, 'clips', []):
                 c['copied'] = False
             # Reset all widget visual states
-            for w in self.findChildren(ClipItem):
+            clip_root = getattr(self, 'content_widget', self)
+            for w in clip_root.findChildren(ClipItem):
                 try:
                     w.setProperty('selected', 'false')
                     w.setProperty('hover', 'false')
@@ -1100,7 +1101,8 @@ class PetraClipboard(QMainWindow, ClipboardManager, FilterManager, ConfigManager
         # Before hiding, ensure all item states are reset so we don't leave
         # 'pressed' or 'hover' properties set on lingering widgets.
         try:
-            for w in self.findChildren(ClipItem):
+            clip_root = getattr(self, 'content_widget', self)
+            for w in clip_root.findChildren(ClipItem):
                 try:
                     w.reset_states()
                 except Exception:

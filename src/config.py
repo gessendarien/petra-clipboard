@@ -224,11 +224,15 @@ class ConfigManager:
 
     def open_settings(self):
         dlg = SettingsDialog(self)
-        # If an update is pending, start the tilt animation on the github button
-        if getattr(self, '_pending_update_anim', False):
-            dlg.start_update_animation()
-        if dlg.exec():
-            try:
-                self.max_images = int(getattr(self, 'max_images', 10))
-            except Exception:
-                pass
+        try:
+            # If an update is pending, start the tilt animation on the github button
+            if getattr(self, '_pending_update_anim', False):
+                dlg.start_update_animation()
+            if dlg.exec():
+                try:
+                    self.max_images = int(getattr(self, 'max_images', 10))
+                except Exception:
+                    pass
+        finally:
+            dlg.setParent(None)
+            dlg.deleteLater()

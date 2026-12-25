@@ -296,18 +296,17 @@ class SettingsDialog(QDialog):
         self.open_pos_combo.addItem("Derecha de pantalla", 'right')
         grid_layout.addWidget(self.open_pos_combo, 2, 1)
 
-        # 4. Shortcut (hidden on Flatpak Wayland compositors without GlobalShortcuts portal)
+        # 4. Shortcut (combo hidden on Flatpak Wayland compositors without GlobalShortcuts portal)
         sm = getattr(self.parent(), 'shortcut_manager', None) if self.parent() else None
         manual_shortcut = is_running_in_flatpak() and bool(getattr(sm, 'requires_manual_setup', False))
 
-        self.shortcut_label = None
+        self.shortcut_label = QLabel("Shortcut:")
+        self.shortcut_label.setObjectName("settings_label")
+        grid_layout.addWidget(self.shortcut_label, 3, 0)
+
         self.shortcut_combo = None
         self.shortcut_error_label = None
         if not manual_shortcut:
-            self.shortcut_label = QLabel("Shortcut:")
-            self.shortcut_label.setObjectName("settings_label")
-            grid_layout.addWidget(self.shortcut_label, 3, 0)
-            
             self.shortcut_combo = QComboBox()
             self.shortcut_combo.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
             self.shortcut_combo.setFixedWidth(180)
@@ -356,6 +355,7 @@ class SettingsDialog(QDialog):
             self.flatpak_shortcut_hint.setStyleSheet("font-size: 11px; background: transparent;")
             self.flatpak_shortcut_hint.linkActivated.connect(self._on_open_flatpak_support)
             layout.addWidget(self.flatpak_shortcut_hint)
+            dialog_height += 24
         # 5 & 6. Max History and Max Images (Grid aligned)
         limits_container = QWidget()
         limits_layout = QGridLayout(limits_container)
