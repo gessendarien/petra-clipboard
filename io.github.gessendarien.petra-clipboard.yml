@@ -38,6 +38,9 @@ modules:
   - name: xdotool
     buildsystem: autotools
     no-autogen: true
+    # xdotool has no ./configure script; its Makefile defaults PREFIX?=/usr/local
+    # and links with -rpath $(INSTALLLIB), so PREFIX=${FLATPAK_DEST} is required
+    # at build time as well as install time to keep RPATH=/app/lib (verified up to v4.20260303.1).
     make-args:
       - PREFIX=${FLATPAK_DEST}
     make-install-args:
