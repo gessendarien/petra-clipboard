@@ -1,4 +1,4 @@
-from PyQt6.QtWidgets import (QDialog, QVBoxLayout, QHBoxLayout, QLabel, QGridLayout, 
+from PyQt6.QtWidgets import (QApplication, QDialog, QVBoxLayout, QHBoxLayout, QLabel, QGridLayout, 
                              QSpinBox, QCheckBox, QPushButton, QWidget, QComboBox, QSizePolicy,
                              QProgressBar, QMessageBox, QStackedWidget)
 from PyQt6.QtCore import Qt, QSize, QTimer, QUrl, QObject, QRectF, pyqtSlot
@@ -335,17 +335,22 @@ class SettingsDialog(QDialog):
         # Flatpak: only show manual shortcut hint on compositors that lack
         # both the GlobalShortcuts portal and X11 key grabbing.
         self.flatpak_shortcut_hint = None
+        dialog_height = 420
         sm = getattr(self.parent(), 'shortcut_manager', None) if self.parent() else None
         if is_running_in_flatpak() and bool(getattr(sm, 'requires_manual_setup', False)):
-            flatpak_id = os.environ.get('FLATPAK_ID', 'io.github.gessendarien.petra-clipboard')
-            self._flatpak_toggle_cmd = f"flatpak run {flatpak_id} --toggle"
             self.flatpak_shortcut_hint = QLabel()
             self.flatpak_shortcut_hint.setObjectName("settings_label")
             self.flatpak_shortcut_hint.setWordWrap(True)
+            self.flatpak_shortcut_hint.setTextFormat(Qt.TextFormat.RichText)
+            self.flatpak_shortcut_hint.setOpenExternalLinks(False)
             self.flatpak_shortcut_hint.setTextInteractionFlags(
-                Qt.TextInteractionFlag.TextSelectableByMouse)
+                Qt.TextInteractionFlag.LinksAccessibleByMouse
+            )
+            self.flatpak_shortcut_hint.setContextMenuPolicy(Qt.ContextMenuPolicy.NoContextMenu)
             self.flatpak_shortcut_hint.setStyleSheet("font-size: 11px; background: transparent;")
+            self.flatpak_shortcut_hint.linkActivated.connect(self._on_open_flatpak_support)
             layout.addWidget(self.flatpak_shortcut_hint)
+            dialog_height += 32
         # 5 & 6. Max History and Max Images (Grid aligned)
         limits_container = QWidget()
         limits_layout = QGridLayout(limits_container)
@@ -390,14 +395,21 @@ class SettingsDialog(QDialog):
         self.autostart_cb.setObjectName("settings_checkbox")
         layout.addWidget(self.autostart_cb)
 
-        # Wayland direct auto-paste via RemoteDesktop portal (Wayland sessions only)
+        # Wayland direct auto-paste via RemoteDesktop portal (only if portal is available)
         self.wayland_auto_paste_cb = None
         sim = getattr(self.parent(), 'input_simulator', None) if self.parent() else None
-        if sim is not None and getattr(sim, 'display_server', None) == 'wayland':
-            self.setFixedSize(400, 455)
+        if (
+            sim is not None
+            and getattr(sim, 'display_server', None) == 'wayland'
+            and callable(getattr(sim, 'is_wayland_portal_supported', None))
+            and sim.is_wayland_portal_supported()
+        ):
+            dialog_height += 35
             self.wayland_auto_paste_cb = QCheckBox("Pegado directo en Wayland (permiso de teclado)")
             self.wayland_auto_paste_cb.setObjectName("settings_checkbox")
             layout.addWidget(self.wayland_auto_paste_cb)
+
+        self.setFixedSize(400, dialog_height)
 
         layout.addStretch()
 
@@ -628,11 +640,12 @@ class SettingsDialog(QDialog):
                 'pos_right': "Derecha de pantalla",
                 'autostart': "Iniciar con el sistema",
                 'wayland_auto_paste': "Pegado directo en Wayland (permiso de teclado)",
-                'wayland_auto_paste_tooltip': "Usa el portal RemoteDesktop para pegar automáticamente (Ctrl+V). En GNOME puede mostrarse un indicador en la barra superior mientras la sesión esté activa.",
+                'wayland_auto_paste_tooltip': "Usa el portal RemoteDesktop para pegar automáticamente (Ctrl+V).\nEn GNOME puede mostrarse un indicador en la barra superior mientras la sesión esté activa.",
                 'shortcut': "⚠ Atajo:",
                 'shortcut_tooltip': "Algunos atajos pueden entrar en conflicto con otros programas y hacer que Petra no responda correctamente",
                 'shortcut_error': "Error al registrar el atajo. Es posible que otra aplicación ya lo esté usando.",
-                'flatpak_shortcut_hint': "En Flatpak, asigna el atajo desde la configuración de teclado de tu escritorio con este comando:\n{cmd}",
+                'flatpak_shortcut_hint': "Por la configuración de tu equipo, necesitas agregar el atajo manualmente.",
+                'flatpak_support_link': "Más información",
                 'tooltip_update': 'Nueva versión disponible',
                 'tooltip_no_update': 'Tienes la ultima versión disponible',
                 'tooltip_flatpak_about': 'Versión y créditos'
@@ -655,16 +668,44 @@ class SettingsDialog(QDialog):
                 'pos_right': "Right of screen",
                 'autostart': "Start with system",
                 'wayland_auto_paste': "Direct paste on Wayland (keyboard permission)",
-                'wayland_auto_paste_tooltip': "Uses the RemoteDesktop portal for automatic pasting (Ctrl+V). GNOME may show a top-bar indicator while the session is active.",
+                'wayland_auto_paste_tooltip': "Uses the RemoteDesktop portal for automatic pasting (Ctrl+V).\nGNOME may show a top-bar indicator while the session is active.",
                 'shortcut': "⚠ Shortcut:",
                 'shortcut_tooltip': "Some shortcuts may conflict with other programs and cause Petra to become unresponsive",
                 'shortcut_error': "Error registering shortcut. Another application might be using it.",
-                'flatpak_shortcut_hint': "On Flatpak, set the shortcut in your desktop keyboard settings using this command:\n{cmd}",
+                'flatpak_shortcut_hint': "Due to your system's configuration, you need to add the shortcut manually.",
+                'flatpak_support_link': "More info",
                 'tooltip_update': 'New version available',
                 'tooltip_no_update': 'You have the latest version',
                 'tooltip_flatpak_about': 'Version & credits'
             }
         }
+
+    def _render_flatpak_shortcut_hint(self, lang=None):
+        """Render the Flatpak manual shortcut hint with a link to the website Support modal."""
+        if getattr(self, 'flatpak_shortcut_hint', None) is None:
+            return
+        from html import escape
+        if not lang:
+            lang = self.lang_combo.currentData() or 'es'
+        t = self.translations.get(lang, self.translations['es'])
+        theme_id = None
+        if self.parent() is not None:
+            theme_id = getattr(self.parent(), 'theme', None)
+        colors = self.themes_manager.get_theme_colors(theme_id)
+        link_color = colors.get('link_color') or colors.get('primary', '#64BAFF')
+        label_text = escape(t.get('flatpak_shortcut_hint', ''))
+        link_text = escape(t.get('flatpak_support_link', 'More info'))
+        support_lang = 'es' if lang == 'es' else 'en'
+        support_url = f"https://gessendarien.github.io/petra-clipboard/?lang={support_lang}#support-shortcut"
+        self.flatpak_shortcut_hint.setText(
+            f"{label_text} "
+            f"<a href=\"{support_url}\" style=\"color: {link_color}; text-decoration: underline;\">{link_text}</a>"
+        )
+
+    def _on_open_flatpak_support(self, url_str):
+        """Open the official Support modal in the user's default browser."""
+        if url_str:
+            QDesktopServices.openUrl(QUrl(url_str))
 
     def apply_theme(self):
         """Aplicar el tema actual al diálogo"""
@@ -672,6 +713,7 @@ class SettingsDialog(QDialog):
             if self.parent() is not None:
                 parent_theme = getattr(self.parent(), 'theme', 'dark')
                 self.themes_manager.apply_theme_to_widget(self, parent_theme)
+                self._render_flatpak_shortcut_hint()
         except Exception:
             pass
 
@@ -779,8 +821,7 @@ class SettingsDialog(QDialog):
                 self.shortcut_error_label.setToolTip(t.get('shortcut_error', ''))
 
             if getattr(self, 'flatpak_shortcut_hint', None) is not None:
-                self.flatpak_shortcut_hint.setText(
-                    t.get('flatpak_shortcut_hint', '{cmd}').format(cmd=self._flatpak_toggle_cmd))
+                self._render_flatpak_shortcut_hint(code)
                 
             if hasattr(self, 'lang_label'):
                 self.lang_label.setText(t.get('language', self.lang_label.text()))

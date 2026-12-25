@@ -2,7 +2,7 @@ from PyQt6.QtWidgets import (QMainWindow, QWidget, QVBoxLayout, QHBoxLayout,
                              QLineEdit, QPushButton, QScrollArea, QLabel, 
                              QGridLayout, QSizePolicy, QApplication, QGraphicsOpacityEffect,
                              QSystemTrayIcon)
-from PyQt6.QtCore import Qt, QTimer, QThreadPool, QSize, QEvent
+from PyQt6.QtCore import Qt, QTimer, QThreadPool, QSize, QEvent, pyqtSignal
 from PyQt6.QtGui import QIcon, QPixmap, QFont, QColor, QPen, QLinearGradient
 from pathlib import Path
 import os
@@ -23,11 +23,16 @@ class PetraClipboard(QMainWindow, ClipboardManager, FilterManager, ConfigManager
                      EmojiPickerMixin, KeyboardHandlerMixin, TrayManagerMixin):
     # MRO: EmojiPickerMixin.show_emoji_picker overrides FilterManager.show_emoji_picker (intentional)
     # MRO: KeyboardHandlerMixin.eventFilter overrides QObject.eventFilter (intentional)
+    _wayland_portal_ready = pyqtSignal(bool, str)
+
     def __init__(self):
         QMainWindow.__init__(self)
         ClipboardManager.__init__(self)
         FilterManager.__init__(self)
         ConfigManager.__init__(self)
+        self._wayland_portal_ready.connect(
+            self._on_wayland_portal_ready, Qt.ConnectionType.QueuedConnection
+        )
 
         # Shortcut manager as composed object (not inherited)
         self.shortcut_manager = GlobalShortcutManager(
@@ -78,6 +83,19 @@ class PetraClipboard(QMainWindow, ClipboardManager, FilterManager, ConfigManager
         ):
             self._start_wayland_auto_paste()
 
+    def _on_wayland_portal_ready(self, ok, new_token):
+        """Handle Wayland RemoteDesktop portal result on the Qt main thread."""
+        if ok:
+            if new_token and new_token != getattr(self, 'wayland_remote_desktop_token', ''):
+                self.wayland_remote_desktop_token = new_token
+                self.save_config()
+        else:
+            # User denied or portal unavailable -> fall back cleanly to manual paste
+            self.wayland_auto_paste = False
+            if getattr(self, 'wayland_remote_desktop_token', ''):
+                self.wayland_remote_desktop_token = ''
+            self.save_config()
+
     def _start_wayland_auto_paste(self):
         """Request or restore a Wayland RemoteDesktop keyboard session."""
         if getattr(self.input_simulator, 'display_server', None) != 'wayland':
@@ -85,18 +103,7 @@ class PetraClipboard(QMainWindow, ClipboardManager, FilterManager, ConfigManager
         token = getattr(self, 'wayland_remote_desktop_token', '') or None
 
         def _on_ready(ok, new_token):
-            def _apply():
-                if ok:
-                    if new_token and new_token != getattr(self, 'wayland_remote_desktop_token', ''):
-                        self.wayland_remote_desktop_token = new_token
-                        self.save_config()
-                else:
-                    # User denied or portal unavailable -> fall back cleanly to manual paste
-                    self.wayland_auto_paste = False
-                    if token:
-                        self.wayland_remote_desktop_token = ''
-                    self.save_config()
-            QTimer.singleShot(0, _apply)
+            self._wayland_portal_ready.emit(bool(ok), str(new_token or ''))
 
         def _on_closed():
             # Session stopped externally (e.g. GNOME top-bar indicator) -> stay in manual mode

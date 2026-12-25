@@ -8,8 +8,15 @@ import threading
 from pathlib import Path
 from PyQt6.QtWidgets import QApplication
 from PyQt6.QtGui import QIcon
-from PyQt6.QtCore import QSize, QTimer
+from PyQt6.QtCore import QObject, QSize, Qt, QTimer, pyqtSignal
 from window import PetraClipboard
+
+
+class _SocketCommandBridge(QObject):
+    """Thread-safe bridge from the single-instance Unix socket thread to Qt's GUI thread."""
+
+    show_requested = pyqtSignal()
+    toggle_requested = pyqtSignal()
 
 
 # Socket path for single-instance communication.
@@ -48,6 +55,11 @@ def start_socket_server(window):
     if os.path.exists(SOCKET_PATH):
         os.unlink(SOCKET_PATH)
 
+    bridge = _SocketCommandBridge(window)
+    bridge.show_requested.connect(window.show_window, Qt.ConnectionType.QueuedConnection)
+    bridge.toggle_requested.connect(window._handle_shortcut_toggle, Qt.ConnectionType.QueuedConnection)
+    window._socket_bridge = bridge
+
     server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     server.bind(SOCKET_PATH)
     server.listen(1)
@@ -60,10 +72,9 @@ def start_socket_server(window):
                 data = conn.recv(1024).decode('utf-8', errors='ignore')
                 conn.close()
                 if data == 'SHOW':
-                    # Use QTimer to safely interact with GUI from this thread
-                    QTimer.singleShot(0, window.show_window)
+                    bridge.show_requested.emit()
                 elif data == 'TOGGLE':
-                    QTimer.singleShot(0, window._handle_shortcut_toggle)
+                    bridge.toggle_requested.emit()
             except socket.timeout:
                 continue
             except OSError:

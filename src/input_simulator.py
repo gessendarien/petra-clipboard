@@ -579,6 +579,7 @@ class InputSimulator:
         self.display_server = self.detector.get_display_server()
         self.is_flatpak = self.detector.is_flatpak
         self._wayland_portal = None
+        self._wayland_portal_supported = None
         if os.environ.get('PETRA_MANUAL_PASTE') == '1':
             self.key_chain = []
         else:
@@ -597,10 +598,11 @@ class InputSimulator:
         """Return True if Wayland RemoteDesktop portal is available in this session."""
         if self.display_server != 'wayland' or os.environ.get('PETRA_MANUAL_PASTE') == '1':
             return False
-        if self._wayland_portal is not None:
-            return True
-        probe = _WaylandPortalKeyboard()
-        return probe.is_available()
+        if self._wayland_portal_supported is not None:
+            return self._wayland_portal_supported
+        probe = self._wayland_portal if self._wayland_portal is not None else _WaylandPortalKeyboard()
+        self._wayland_portal_supported = bool(probe.is_available())
+        return self._wayland_portal_supported
 
     def enable_wayland_portal(self, restore_token=None, on_ready=None, on_closed=None) -> bool:
         """Start a Wayland RemoteDesktop keyboard session (no-op on X11)."""
