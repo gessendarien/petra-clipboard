@@ -328,7 +328,7 @@
             </section>
         </main>
         <footer class="border-t border-black/5 py-12 px-6 md:px-12 bg-obsidian-lighter">
-            <div class="max-w-[1200px] mx-auto flex flex-col md:flex-row justify-between items-center gap-8">
+            <div class="max-w-[1200px] mx-auto flex flex-col md:flex-row justify-between items-center md:items-end gap-4">
                 <div class="flex flex-col items-center md:items-start gap-4">
                     <div class="flex items-center gap-4 text-neutral-900">
                         <img src="icons/petra.png" alt="Petra" class="size-10 object-contain drop-shadow-xl">
@@ -336,6 +336,12 @@
                     </div>
                     <span class="text-neutral-500 text-xs font-medium pl-1">© 2026 Cassca Studios</span>
                 </div>
+                <button type="button" onclick="openSupportModal('list')"
+                    class="inline-flex items-center gap-1 text-neutral-500 text-xs font-medium hover:text-neutral-900 transition-colors cursor-pointer">
+                    <span class="material-symbols-outlined text-[15px]">help</span>
+                    <span id="footer-support-en">Support</span>
+                    <span id="footer-support-es" class="hidden">Soporte</span>
+                </button>
             </div>
         </footer>
     </div>
@@ -397,6 +403,105 @@
                     <span id="flathub-go-en">Open now</span>
                     <span id="flathub-go-es" class="hidden">Abrir ahora</span>
                 </a>
+            </div>
+        </div>
+    </div>
+
+    <!-- Support Modal -->
+    <div id="supportModal"
+        class="fixed inset-0 z-[115] hidden bg-black/50 backdrop-blur-sm flex items-center justify-center p-4"
+        onclick="if (event.target === this) closeSupportModal()">
+        <div id="supportModalCard"
+            class="bg-white rounded-3xl border border-black/10 shadow-2xl max-w-xl w-full max-h-[85vh] flex flex-col overflow-hidden transition-all duration-300 scale-95 opacity-0">
+            <div class="flex items-center justify-between px-6 md:px-8 pt-6 pb-4 border-b border-black/5">
+                <div class="flex items-center gap-3">
+                    <div class="size-9 rounded-xl bg-slate-900 text-white flex items-center justify-center shadow">
+                        <span class="material-symbols-outlined text-[20px]">help</span>
+                    </div>
+                    <h3 class="text-slate-900 text-xl font-bold tracking-tight">
+                        <span id="support-modal-title-en">Support</span>
+                        <span id="support-modal-title-es" class="hidden">Soporte</span>
+                    </h3>
+                </div>
+                <button type="button" onclick="closeSupportModal()" aria-label="Close"
+                    class="size-9 rounded-full flex items-center justify-center text-slate-400 hover:text-slate-900 hover:bg-slate-100 transition-colors cursor-pointer">
+                    <span class="material-symbols-outlined text-[20px]">close</span>
+                </button>
+            </div>
+
+            <div class="px-6 md:px-8 py-6 overflow-y-auto space-y-6 text-left">
+                <!-- Support Topics List View -->
+                <div id="supportListView" class="space-y-3">
+                    <p class="text-slate-500 text-sm">
+                        <span id="support-list-intro-en">Select a topic to view step-by-step instructions:</span>
+                        <span id="support-list-intro-es" class="hidden">Selecciona un tema para ver los pasos a seguir:</span>
+                    </p>
+                    <div class="space-y-2">
+                        <button type="button" onclick="showSupportTopic('shortcut')"
+                            class="w-full flex items-center justify-between gap-3 px-4 py-3.5 rounded-2xl border border-slate-200 bg-slate-50/70 hover:bg-slate-100 hover:border-slate-300 transition-colors text-left cursor-pointer group">
+                            <div class="flex items-center gap-3 min-w-0">
+                                <span class="material-symbols-outlined text-[20px] text-slate-600 shrink-0">keyboard</span>
+                                <span class="text-slate-900 text-sm font-semibold truncate">
+                                    <span id="support-item-sc-en">Add the keyboard shortcut manually (Flatpak)</span>
+                                    <span id="support-item-sc-es" class="hidden">Agregar el atajo manualmente (Flatpak)</span>
+                                </span>
+                            </div>
+                            <span class="material-symbols-outlined text-[18px] text-slate-400 group-hover:text-slate-700 shrink-0">chevron_right</span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Topic Detail: Manual shortcut guide (Flatpak / Wayland) -->
+                <div id="supportDetail-shortcut" class="hidden space-y-4">
+                    <h4 class="text-slate-900 text-base font-bold tracking-tight">
+                        <span id="support-sc-title-en">Add the keyboard shortcut manually (Flatpak)</span>
+                        <span id="support-sc-title-es" class="hidden">Agregar el atajo manualmente (Flatpak)</span>
+                    </h4>
+                    <p class="text-slate-600 text-sm leading-relaxed">
+                        <span id="support-sc-intro-en">Your system does not allow automatically adding the shortcut to open and close the clipboard whenever you press your key combination, so you need to add it manually.</span>
+                        <span id="support-sc-intro-es" class="hidden">Tu sistema no permite agregar automáticamente el atajo para abrir y cerrar el portapapeles cada vez que utilices la combinación de teclas, por lo que debes agregarlo manualmente.</span>
+                    </p>
+
+                    <ol class="space-y-3 text-sm text-slate-600 leading-relaxed list-decimal list-inside">
+                        <li>
+                            <span id="support-sc-step1-en">Open your desktop's <strong class="text-slate-900">System Settings</strong> and go to <strong class="text-slate-900">Keyboard → Shortcuts → Custom Shortcuts</strong> <span class="text-slate-400">(names may vary slightly depending on your desktop)</span>.</span>
+                            <span id="support-sc-step1-es" class="hidden">Abre la <strong class="text-slate-900">Configuración del sistema</strong> y ve a <strong class="text-slate-900">Teclado → Atajos → Atajos personalizados</strong> <span class="text-slate-400">(el nombre puede variar ligeramente según tu escritorio)</span>.</span>
+                        </li>
+                        <li>
+                            <span id="support-sc-step2-en">Click <strong class="text-slate-900">Add Custom Shortcut</strong> and enter a name, for example <strong class="text-slate-900">Petra Clipboard</strong>.</span>
+                            <span id="support-sc-step2-es" class="hidden">Pulsa <strong class="text-slate-900">Añadir atajo personalizado</strong> y escribe un nombre, por ejemplo <strong class="text-slate-900">Petra Clipboard</strong>.</span>
+                        </li>
+                        <li>
+                            <span id="support-sc-step3-en">In the <strong class="text-slate-900">Command</strong> field, paste this command:</span>
+                            <span id="support-sc-step3-es" class="hidden">En el campo de <strong class="text-slate-900">Orden / Comando</strong>, pega este comando:</span>
+                            <div class="mt-2 rounded-2xl bg-slate-900 text-slate-100 px-3.5 py-2.5 flex flex-nowrap items-center justify-between gap-2.5 text-[11px] font-mono">
+                                <code id="support-flatpak-cmd" class="min-w-0 flex-1 overflow-x-auto whitespace-nowrap scrollbar-hide select-all">flatpak run io.github.gessendarien.petra-clipboard --toggle</code>
+                                <button type="button" id="support-copy-btn" onclick="copySupportCommand()"
+                                    class="font-sans font-semibold text-xs text-sky-400 hover:text-sky-300 transition-colors cursor-pointer shrink-0 whitespace-nowrap no-underline">
+                                    <span id="support-copy-en">[copy]</span>
+                                    <span id="support-copy-es" class="hidden">[copiar]</span>
+                                </button>
+                            </div>
+                        </li>
+                        <li>
+                            <span id="support-sc-step4-en">Save the shortcut, click on it, and press your preferred key combination (for example <kbd class="bg-black/5 rounded px-1.5 py-0.5 text-slate-800 text-xs font-semibold">Super + V</kbd> or <kbd class="bg-black/5 rounded px-1.5 py-0.5 text-slate-800 text-xs font-semibold">Alt + X</kbd>).</span>
+                            <span id="support-sc-step4-es" class="hidden">Guarda el atajo, haz clic sobre él y presiona tu combinación de teclas preferida (por ejemplo <kbd class="bg-black/5 rounded px-1.5 py-0.5 text-slate-800 text-xs font-semibold">Super + V</kbd> o <kbd class="bg-black/5 rounded px-1.5 py-0.5 text-slate-800 text-xs font-semibold">Alt + X</kbd>).</span>
+                        </li>
+                    </ol>
+                </div>
+            </div>
+
+            <div id="supportModalFooter" class="hidden px-6 md:px-8 py-4 border-t border-black/5 flex items-center justify-between gap-3">
+                <button type="button" id="supportBackBtn" onclick="showSupportList()"
+                    class="px-5 h-10 rounded-full bg-slate-100 text-slate-700 text-sm font-semibold hover:bg-slate-200 transition-colors cursor-pointer">
+                    <span id="support-back-en">Back</span>
+                    <span id="support-back-es" class="hidden">Regresar</span>
+                </button>
+                <button type="button" onclick="closeSupportModal()"
+                    class="px-5 h-10 rounded-full bg-slate-900 text-white text-sm font-semibold hover:bg-slate-800 transition-colors shadow-md cursor-pointer">
+                    <span id="support-close-en">Close</span>
+                    <span id="support-close-es" class="hidden">Cerrar</span>
+                </button>
             </div>
         </div>
     </div>
@@ -536,8 +641,117 @@
             document.body.style.overflow = 'auto';
         }
 
+        // Support Modal
+        let supportCmdCopied = false;
+
+        function renderSupportCopyButton() {
+            const btn = document.getElementById('support-copy-btn');
+            const copyEn = document.getElementById('support-copy-en');
+            const copyEs = document.getElementById('support-copy-es');
+            if (!btn || !copyEn || !copyEs) return;
+            if (supportCmdCopied) {
+                copyEn.textContent = '[✓ copied]';
+                copyEs.textContent = '[✓ copiado]';
+                btn.className = 'font-sans font-semibold text-xs text-slate-100 hover:text-white transition-colors cursor-pointer shrink-0 whitespace-nowrap no-underline';
+            } else {
+                copyEn.textContent = '[copy]';
+                copyEs.textContent = '[copiar]';
+                btn.className = 'font-sans font-semibold text-xs text-sky-400 hover:text-sky-300 transition-colors cursor-pointer shrink-0 whitespace-nowrap no-underline';
+            }
+        }
+
+        function copySupportCommand() {
+            const cmdEl = document.getElementById('support-flatpak-cmd');
+            const text = cmdEl ? cmdEl.textContent.trim() : 'flatpak run io.github.gessendarien.petra-clipboard --toggle';
+            const markCopied = () => {
+                supportCmdCopied = true;
+                renderSupportCopyButton();
+            };
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                navigator.clipboard.writeText(text).then(markCopied).catch(() => {
+                    fallbackCopyText(text);
+                    markCopied();
+                });
+            } else {
+                fallbackCopyText(text);
+                markCopied();
+            }
+        }
+
+        function fallbackCopyText(text) {
+            const ta = document.createElement('textarea');
+            ta.value = text;
+            ta.style.position = 'fixed';
+            ta.style.opacity = '0';
+            document.body.appendChild(ta);
+            ta.select();
+            try { document.execCommand('copy'); } catch (e) {}
+            document.body.removeChild(ta);
+        }
+
+        function showSupportList() {
+            const listView = document.getElementById('supportListView');
+            const footer = document.getElementById('supportModalFooter');
+            document.querySelectorAll('[id^="supportDetail-"]').forEach(el => el.classList.add('hidden'));
+            if (listView) listView.classList.remove('hidden');
+            if (footer) footer.classList.add('hidden');
+        }
+
+        function showSupportTopic(topicId) {
+            const listView = document.getElementById('supportListView');
+            const detail = document.getElementById(`supportDetail-${topicId}`);
+            const footer = document.getElementById('supportModalFooter');
+            if (!detail) {
+                showSupportList();
+                return;
+            }
+            if (listView) listView.classList.add('hidden');
+            document.querySelectorAll('[id^="supportDetail-"]').forEach(el => el.classList.add('hidden'));
+            detail.classList.remove('hidden');
+            if (footer) footer.classList.remove('hidden');
+            supportCmdCopied = false;
+            renderSupportCopyButton();
+        }
+
+        function openSupportModal(topic) {
+            if (topic && topic !== 'list') {
+                showSupportTopic(topic);
+            } else {
+                showSupportList();
+            }
+            const modal = document.getElementById('supportModal');
+            const card = document.getElementById('supportModalCard');
+            modal.classList.remove('hidden');
+            document.body.style.overflow = 'hidden';
+            setTimeout(() => {
+                card.classList.remove('scale-95', 'opacity-0');
+                card.classList.add('scale-100', 'opacity-100');
+            }, 20);
+        }
+
+        function closeSupportModal() {
+            const modal = document.getElementById('supportModal');
+            const card = document.getElementById('supportModalCard');
+            card.classList.remove('scale-100', 'opacity-100');
+            card.classList.add('scale-95', 'opacity-0');
+            setTimeout(() => {
+                modal.classList.add('hidden');
+            }, 300);
+            document.body.style.overflow = 'auto';
+            if (window.location.hash.startsWith('#support') || window.location.hash.startsWith('#soporte')) {
+                try {
+                    history.replaceState(null, '', window.location.pathname + window.location.search);
+                } catch (e) {}
+            }
+        }
+
         document.addEventListener('keydown', (e) => {
             if (e.key === 'Escape') {
+                const supportModal = document.getElementById('supportModal');
+                if (supportModal && !supportModal.classList.contains('hidden')) {
+                    closeSupportModal();
+                    return;
+                }
                 const flathubModal = document.getElementById('flathubModal');
                 if (flathubModal && !flathubModal.classList.contains('hidden')) {
                     closeFlathubModal();
@@ -669,6 +883,29 @@
                 recText.textContent = recommendations[lang][sel2.value] || '';
             }
         }
+
+        function handleSupportHash() {
+            const hash = window.location.hash;
+            if (hash === '#support-shortcut') {
+                openSupportModal('shortcut');
+            } else if (hash === '#support' || hash === '#soporte') {
+                openSupportModal('list');
+            }
+        }
+
+        // Apply ?lang=es|en and auto-open #support modal when linked from Petra
+        (function initFromUrl() {
+            try {
+                const params = new URLSearchParams(window.location.search);
+                const langParam = params.get('lang');
+                if (langParam === 'es' || langParam === 'en') {
+                    setLanguage(langParam);
+                }
+            } catch (e) {}
+            handleSupportHash();
+        })();
+
+        window.addEventListener('hashchange', handleSupportHash);
     </script>
     <!-- GoatCounter -->
     <script data-goatcounter="https://petra-clipboard.goatcounter.com/count" async
