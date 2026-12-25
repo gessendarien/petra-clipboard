@@ -57,6 +57,7 @@ modules:
           url-template: https://github.com/jordansissel/xdotool/archive/refs/tags/v$version.tar.gz
   - name: zxing-cpp
     buildsystem: cmake-ninja
+    builddir: true
     subdir: core
     config-opts:
       - -DCMAKE_BUILD_TYPE=Release
@@ -73,7 +74,7 @@ modules:
           project-id: 101246
           stable-only: true
           versions:
-            <: 3.0.0
+            '<': '3.0.0'
           url-template: https://github.com/zxing-cpp/zxing-cpp/archive/refs/tags/v$version.tar.gz
   - name: petra
     buildsystem: autotools
