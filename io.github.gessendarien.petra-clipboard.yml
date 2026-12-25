@@ -30,6 +30,11 @@ modules:
       - type: archive
         url: https://www.x.org/archive/individual/lib/libXtst-1.2.4.tar.gz
         sha256: 01366506aeb033f6dffca5326af85f670746b0cabbfd092aabefb046cf48c445
+        x-checker-data:
+          type: anitya
+          project-id: 1794
+          stable-only: true
+          url-template: https://www.x.org/archive/individual/lib/libXtst-$version.tar.gz
   - name: xdotool
     buildsystem: autotools
     no-autogen: true
@@ -41,6 +46,11 @@ modules:
       - type: archive
         url: https://github.com/jordansissel/xdotool/archive/refs/tags/v3.20211022.1.tar.gz
         sha256: 82b15a944a5e82fee15e0f6116bd9f642bc3d0bb6989fc0ca5ad9dfe35de0847
+        x-checker-data:
+          type: anitya
+          project-id: 8648
+          stable-only: true
+          url-template: https://github.com/jordansissel/xdotool/archive/refs/tags/v$version.tar.gz
   - name: petra
     buildsystem: autotools
     no-autogen: true
@@ -50,3 +60,6 @@ modules:
       - type: git
         url: https://github.com/gessendarien/petra-clipboard.git
         commit: 33e50b4f0a02c89acf31f94d3290972101b228a1
+        x-checker-data:
+          type: git
+          tag-pattern: ^(\d+\.\d+\.\d+)$
