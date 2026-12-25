@@ -43,8 +43,12 @@
       <li xml:lang="es">Abre enlaces directamente en el navegador</li>
       <li>Full keyboard navigation (q, w, Ctrl+F, Esc, and arrow keys)</li>
       <li xml:lang="es">Navegación completa por teclado (q, w, Ctrl+F, Esc y flechas)</li>
-      <li>Preview copied images</li>
-      <li xml:lang="es">Vista previa de imágenes copiadas</li>
+      <li>Preview copied images and save them as files</li>
+      <li xml:lang="es">Vista previa de imágenes copiadas y guardado directo como archivo</li>
+      <li>Preview long text clips</li>
+      <li xml:lang="es">Vista previa de textos largos</li>
+      <li>Automatic QR code detection in images with safety warnings for risky links</li>
+      <li xml:lang="es">Detección automática de códigos QR en imágenes con alertas de seguridad ante enlaces riesgosos</li>
       <li>Pin window and save items</li>
       <li xml:lang="es">Fija la ventana y guarda elementos</li>
       <li>Wide variety of themes and colors</li>

@@ -14,7 +14,9 @@ A different clipboard for Linux, my way.
 - General search, by type or emoji
 - Open links directly in the browser
 - Keyboard navigation (q, w, ctrl+f, esc, and arrow keys)
-- Preview copied image
+- Preview copied images and save them directly to disk
+- Preview long text items in a scrollable window
+- Automatic QR code detection in copied images, with safety warnings for risky links and quick content copy
 - Pin window
 - Wide variety of themes and colors
 - Start on system boot
