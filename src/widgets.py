@@ -1030,21 +1030,25 @@ class CopiedToast(QWidget):
 
     def __init__(self):
         super().__init__(None)
-        from PyQt6.QtWidgets import QGraphicsOpacityEffect
+        from PyQt6.QtWidgets import QApplication, QGraphicsOpacityEffect
+
+        self._is_wayland = (
+            (QApplication.platformName() or '').lower().startswith('wayland')
+            or bool(os.environ.get('WAYLAND_DISPLAY'))
+        )
 
         self.setWindowFlags(
             Qt.WindowType.FramelessWindowHint
             | Qt.WindowType.WindowStaysOnTopHint
             | Qt.WindowType.Tool
             | Qt.WindowType.WindowDoesNotAcceptFocus
+            | Qt.WindowType.WindowTransparentForInput
         )
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
         self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
         self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
 
-        outer = QVBoxLayout(self)
-        outer.setContentsMargins(6, 6, 6, 6)
-
+        self._outer_layout = QVBoxLayout(self)
         self._container = QFrame()
         self._container.setObjectName("copied_toast_frame")
         inner = QHBoxLayout(self._container)
@@ -1055,7 +1059,22 @@ class CopiedToast(QWidget):
         self._text_label.setObjectName("copied_toast_text")
 
         inner.addWidget(self._text_label)
-        outer.addWidget(self._container)
+
+        if self._is_wayland:
+            # Wayland ignores move() on top-level windows, so we span the
+            # click-through transparent surface across the screen workarea and
+            # align the toast pill near the bottom-center above the panel.
+            self._outer_layout.setContentsMargins(0, 0, 0, 44)
+            self._outer_layout.addStretch()
+            row = QHBoxLayout()
+            row.setContentsMargins(0, 0, 0, 0)
+            row.addStretch()
+            row.addWidget(self._container)
+            row.addStretch()
+            self._outer_layout.addLayout(row)
+        else:
+            self._outer_layout.setContentsMargins(6, 6, 6, 6)
+            self._outer_layout.addWidget(self._container)
 
         self._opacity_effect = QGraphicsOpacityEffect(self._container)
         self._opacity_effect.setOpacity(1.0)
@@ -1079,13 +1098,12 @@ class CopiedToast(QWidget):
         colors = theme_colors or {}
         bg = colors.get('settings_window') or colors.get('background') or '#1F2025'
         fg = colors.get('text_primary') or colors.get('card_text') or '#FFFFFF'
-        accent = colors.get('primary') or fg
-        border = colors.get('input_border') or accent
+        border = colors.get('primary') or colors.get('input_border') or fg
 
         self._container.setStyleSheet(f"""
             QFrame#copied_toast_frame {{
                 background-color: {bg};
-                border: 1px solid {border};
+                border: 2px solid {border};
                 border-radius: 12px;
             }}
         """)
@@ -1095,18 +1113,21 @@ class CopiedToast(QWidget):
 
         msg = self.MESSAGES.get(language, self.MESSAGES['en'])
         self._text_label.setText(msg)
-        self.adjustSize()
 
-        # Position near bottom-center of the primary screen
         try:
             screen = QApplication.primaryScreen()
             if screen is not None:
                 geo = screen.availableGeometry()
-                x = geo.x() + (geo.width() - self.width()) // 2
-                y = geo.y() + geo.height() - self.height() - 64
-                self.move(x, y)
+                if self._is_wayland:
+                    self._container.adjustSize()
+                    self.setGeometry(geo)
+                else:
+                    self.adjustSize()
+                    x = geo.x() + (geo.width() - self.width()) // 2
+                    y = geo.y() + geo.height() - self.height() - 44
+                    self.move(x, y)
         except Exception:
-            pass
+            self.adjustSize()
 
         # Reset any running animation/timer
         self._hold_timer.stop()
