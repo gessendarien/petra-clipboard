@@ -282,19 +282,30 @@ class SettingsDialog(QDialog):
             self.theme_combo.addItem(theme_name, theme_id)
         grid_layout.addWidget(self.theme_combo, 1, 1)
 
-        # 3. Open Position
-        self.open_pos_label = QLabel("Abrir desde:")
-        self.open_pos_label.setObjectName("settings_label")
-        grid_layout.addWidget(self.open_pos_label, 2, 0)
-        
-        self.open_pos_combo = QComboBox()
-        self.open_pos_combo.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
-        self.open_pos_combo.setFixedWidth(180)
-        self.open_pos_combo.addItem("Posición del mouse", 'mouse')
-        self.open_pos_combo.addItem("Centro de pantalla", 'center')
-        self.open_pos_combo.addItem("Izquierda de pantalla", 'left')
-        self.open_pos_combo.addItem("Derecha de pantalla", 'right')
-        grid_layout.addWidget(self.open_pos_combo, 2, 1)
+        sim = getattr(self.parent(), 'input_simulator', None) if self.parent() else None
+        is_wayland = (
+            (sim is not None and getattr(sim, 'display_server', None) == 'wayland')
+            or bool(os.environ.get('WAYLAND_DISPLAY'))
+        )
+
+        # 3. Open Position (X11 only; Wayland compositors ignore client move() / cursor pos)
+        next_row = 2
+        self.open_pos_label = None
+        self.open_pos_combo = None
+        if not is_wayland:
+            self.open_pos_label = QLabel("Abrir desde:")
+            self.open_pos_label.setObjectName("settings_label")
+            grid_layout.addWidget(self.open_pos_label, next_row, 0)
+            
+            self.open_pos_combo = QComboBox()
+            self.open_pos_combo.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
+            self.open_pos_combo.setFixedWidth(180)
+            self.open_pos_combo.addItem("Posición del mouse", 'mouse')
+            self.open_pos_combo.addItem("Centro de pantalla", 'center')
+            self.open_pos_combo.addItem("Izquierda de pantalla", 'left')
+            self.open_pos_combo.addItem("Derecha de pantalla", 'right')
+            grid_layout.addWidget(self.open_pos_combo, next_row, 1)
+            next_row += 1
 
         # 4. Shortcut (combo hidden on Flatpak Wayland compositors without GlobalShortcuts portal)
         sm = getattr(self.parent(), 'shortcut_manager', None) if self.parent() else None
@@ -302,7 +313,7 @@ class SettingsDialog(QDialog):
 
         self.shortcut_label = QLabel("Shortcut:")
         self.shortcut_label.setObjectName("settings_label")
-        grid_layout.addWidget(self.shortcut_label, 3, 0)
+        grid_layout.addWidget(self.shortcut_label, next_row, 0)
 
         self.shortcut_combo = None
         self.shortcut_error_label = None
@@ -321,13 +332,13 @@ class SettingsDialog(QDialog):
                 "Alt + space"
             ]
             self.shortcut_combo.addItems(common_shortcuts)
-            grid_layout.addWidget(self.shortcut_combo, 3, 1)
+            grid_layout.addWidget(self.shortcut_combo, next_row, 1)
 
             self.shortcut_error_label = QLabel("✖")
             self.shortcut_error_label.setObjectName("shortcut_error_label")
             self.shortcut_error_label.setStyleSheet("color: #ef4444; font-weight: bold;")
             self.shortcut_error_label.hide()
-            grid_layout.addWidget(self.shortcut_error_label, 3, 2)
+            grid_layout.addWidget(self.shortcut_error_label, next_row, 2)
 
         # Align grid to the left
         grid_container = QWidget()
@@ -341,7 +352,7 @@ class SettingsDialog(QDialog):
         # Flatpak: only show manual shortcut hint on compositors that lack
         # both the GlobalShortcuts portal and X11 key grabbing.
         self.flatpak_shortcut_hint = None
-        dialog_height = 420
+        dialog_height = 390 if is_wayland else 420
         if manual_shortcut:
             self.flatpak_shortcut_hint = QLabel()
             self.flatpak_shortcut_hint.setObjectName("settings_label")
@@ -597,11 +608,12 @@ class SettingsDialog(QDialog):
                 self.show_clear_cb.setChecked(bool(getattr(parent, 'show_clear_btn', True)))
                 self.show_pin_cb.setChecked(bool(getattr(parent, 'show_pin_btn', False)))
                 
-                # Open position combo
-                open_pos = getattr(parent, 'open_position', 'mouse')
-                pos_idx = self.open_pos_combo.findData(open_pos)
-                if pos_idx >= 0:
-                    self.open_pos_combo.setCurrentIndex(pos_idx)
+                # Open position combo (X11 only)
+                if self.open_pos_combo is not None:
+                    open_pos = getattr(parent, 'open_position', 'mouse')
+                    pos_idx = self.open_pos_combo.findData(open_pos)
+                    if pos_idx >= 0:
+                        self.open_pos_combo.setCurrentIndex(pos_idx)
                 
                 # Check if autostart is enabled
                 self._initial_autostart = is_autostart_enabled(getattr(parent, 'config', None))
@@ -747,7 +759,8 @@ class SettingsDialog(QDialog):
                     else:
                         parent.pin_window_btn.hide()
                 
-                parent.open_position = self.open_pos_combo.currentData()
+                if self.open_pos_combo is not None:
+                    parent.open_position = self.open_pos_combo.currentData()
                 
                 # Handle autostart
                 desired_autostart = bool(self.autostart_cb.isChecked())
@@ -849,10 +862,10 @@ class SettingsDialog(QDialog):
             if hasattr(self, 'show_pin_cb'):
                 self.show_pin_cb.setText(t.get('show_pin', self.show_pin_cb.text()))
             
-            if hasattr(self, 'open_pos_label'):
+            if getattr(self, 'open_pos_label', None) is not None:
                 self.open_pos_label.setText(t.get('open_from', self.open_pos_label.text()))
             
-            if hasattr(self, 'open_pos_combo'):
+            if getattr(self, 'open_pos_combo', None) is not None:
                 # Update combo items with translations
                 self.open_pos_combo.setItemText(0, t.get('pos_mouse', 'Posición del mouse'))
                 self.open_pos_combo.setItemText(1, t.get('pos_center', 'Centro de pantalla'))

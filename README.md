@@ -21,7 +21,7 @@ A different clipboard for Linux, my way.
 - Wide variety of themes and colors
 - Start on system boot
 - Save items and manually delete them or clear all
-- Open on the left or right of the screen or at mouse position
+- Open on the left or right of the screen or at mouse position (X11)
 - Choose keyboard shortcut
 
 ## Screenshots

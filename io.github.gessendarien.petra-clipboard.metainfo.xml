@@ -55,8 +55,8 @@
       <li xml:lang="es">Gran variedad de temas y colores</li>
       <li>Start on system boot</li>
       <li xml:lang="es">Arranque con el sistema</li>
-      <li>Open on the left, right, or at mouse position</li>
-      <li xml:lang="es">Abre a la izquierda, derecha o en la posición del mouse</li>
+      <li>Open on the left, right, or at mouse position (X11)</li>
+      <li xml:lang="es">Abre a la izquierda, derecha o en la posición del mouse (X11)</li>
       <li>Customizable keyboard shortcut</li>
       <li xml:lang="es">Atajo de teclado personalizable</li>
     </ul>
