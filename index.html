@@ -437,13 +437,59 @@
                         <span id="support-list-intro-es" class="hidden">Selecciona un tema para ver los pasos a seguir:</span>
                     </p>
                     <div class="space-y-2">
-                        <button type="button" onclick="showSupportTopic('shortcut')"
+                        <button type="button" onclick="showSupportTopic('paste')"
                             class="w-full flex items-center justify-between gap-3 px-4 py-3.5 rounded-2xl border border-slate-200 bg-slate-50/70 hover:bg-slate-100 hover:border-slate-300 transition-colors text-left cursor-pointer group">
                             <div class="flex items-center gap-3 min-w-0">
-                                <span class="material-symbols-outlined text-[20px] text-slate-600 shrink-0">keyboard</span>
-                                <span class="text-slate-900 text-sm font-semibold truncate">
-                                    <span id="support-item-sc-en">Add the keyboard shortcut manually (Flatpak)</span>
-                                    <span id="support-item-sc-es" class="hidden">Agregar el atajo manualmente (Flatpak)</span>
+                                <span class="material-symbols-outlined text-[20px] text-slate-600 shrink-0">content_paste</span>
+                                <span class="text-slate-900 text-sm font-semibold leading-snug">
+                                    <span id="support-item-paste-en">Why doesn't Petra paste directly?</span>
+                                    <span id="support-item-paste-es" class="hidden">¿Por qué Petra no pega directamente?</span>
+                                </span>
+                            </div>
+                            <span class="material-symbols-outlined text-[18px] text-slate-400 group-hover:text-slate-700 shrink-0">chevron_right</span>
+                        </button>
+
+                        <div class="space-y-2">
+                            <button type="button" onclick="toggleSupportSubmenu('shortcut')"
+                                class="w-full flex items-center justify-between gap-3 px-4 py-3.5 rounded-2xl border border-slate-200 bg-slate-50/70 hover:bg-slate-100 hover:border-slate-300 transition-colors text-left cursor-pointer group">
+                                <div class="flex items-center gap-3 min-w-0">
+                                    <span class="material-symbols-outlined text-[20px] text-slate-600 shrink-0">keyboard</span>
+                                    <span class="text-slate-900 text-sm font-semibold leading-snug">
+                                        <span id="support-item-sc-en">Why isn't the shortcut opening the app?</span>
+                                        <span id="support-item-sc-es" class="hidden">¿Por qué no responde el atajo para abrir el programa?</span>
+                                    </span>
+                                </div>
+                                <span id="support-subarrow-shortcut" class="material-symbols-outlined text-[18px] text-slate-400 group-hover:text-slate-700 shrink-0 transition-transform duration-200">expand_more</span>
+                            </button>
+
+                            <div id="support-submenu-shortcut" class="hidden ml-5 pl-3.5 border-l-2 border-slate-200 space-y-2">
+                                <button type="button" onclick="showSupportTopic('shortcut')"
+                                    class="w-full flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl border border-slate-200/80 bg-white hover:bg-slate-50 hover:border-slate-300 transition-colors text-left cursor-pointer group">
+                                    <span class="text-slate-800 text-xs font-semibold leading-snug">
+                                        <span id="support-sub-flatpak-en">I'm using Flatpak</span>
+                                        <span id="support-sub-flatpak-es" class="hidden">Estoy utilizando Flatpak</span>
+                                    </span>
+                                    <span class="material-symbols-outlined text-[16px] text-slate-400 group-hover:text-slate-700 shrink-0">chevron_right</span>
+                                </button>
+
+                                <button type="button" onclick="showSupportTopic('shortcut-native')"
+                                    class="w-full flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl border border-slate-200/80 bg-white hover:bg-slate-50 hover:border-slate-300 transition-colors text-left cursor-pointer group">
+                                    <span class="text-slate-800 text-xs font-semibold leading-snug">
+                                        <span id="support-sub-native-en">I'm using .deb or AppImage</span>
+                                        <span id="support-sub-native-es" class="hidden">Estoy utilizando .deb o AppImage</span>
+                                    </span>
+                                    <span class="material-symbols-outlined text-[16px] text-slate-400 group-hover:text-slate-700 shrink-0">chevron_right</span>
+                                </button>
+                            </div>
+                        </div>
+
+                        <button type="button" onclick="showSupportTopic('file-images')"
+                            class="w-full flex items-center justify-between gap-3 px-4 py-3.5 rounded-2xl border border-slate-200 bg-slate-50/70 hover:bg-slate-100 hover:border-slate-300 transition-colors text-left cursor-pointer group">
+                            <div class="flex items-center gap-3 min-w-0">
+                                <span class="material-symbols-outlined text-[20px] text-slate-600 shrink-0">image</span>
+                                <span class="text-slate-900 text-sm font-semibold leading-snug">
+                                    <span id="support-item-fi-en">Why can't I copy images directly from my file manager?</span>
+                                    <span id="support-item-fi-es" class="hidden">¿Por qué no puedo copiar imágenes directamente desde mi gestor de archivos?</span>
                                 </span>
                             </div>
                             <span class="material-symbols-outlined text-[18px] text-slate-400 group-hover:text-slate-700 shrink-0">chevron_right</span>
@@ -451,11 +497,51 @@
                     </div>
                 </div>
 
-                <!-- Topic Detail: Manual shortcut guide (Flatpak / Wayland) -->
+                <!-- Topic Detail: Direct paste on Wayland / Flatpak -->
+                <div id="supportDetail-paste" class="hidden space-y-4">
+                    <h4 class="text-slate-900 text-base font-bold tracking-tight">
+                        <span id="support-paste-title-en">Why doesn't Petra paste directly?</span>
+                        <span id="support-paste-title-es" class="hidden">¿Por qué Petra no pega directamente?</span>
+                    </h4>
+                    <p class="text-slate-600 text-sm leading-relaxed">
+                        <span id="support-paste-p1-en">When you select an item and see the <strong class="text-slate-900">"Item copied to clipboard"</strong> message instead of it pasting right away, Petra has placed that item into your main clipboard so you can paste it with <kbd class="bg-black/5 rounded px-1.5 py-0.5 text-slate-800 text-xs font-semibold">Ctrl + V</kbd>.</span>
+                        <span id="support-paste-p1-es" class="hidden">Cuando seleccionas un elemento y aparece el mensaje <strong class="text-slate-900">«Elemento copiado al portapapeles»</strong> en lugar de pegarse automáticamente, Petra coloca ese elemento en tu portapapeles principal para que puedas pegarlo con <kbd class="bg-black/5 rounded px-1.5 py-0.5 text-slate-800 text-xs font-semibold">Ctrl + V</kbd>.</span>
+                    </p>
+                    <p class="text-slate-600 text-sm leading-relaxed">
+                        <span id="support-paste-p2-en">This happens because of security restrictions in <strong class="text-slate-900">Wayland</strong> combined with <strong class="text-slate-900">Flatpak</strong>'s sandboxed environment, which block apps from simulating keystrokes unless the desktop explicitly provides a remote keyboard portal.</span>
+                        <span id="support-paste-p2-es" class="hidden">Esto ocurre por las restricciones de seguridad de <strong class="text-slate-900">Wayland</strong> combinadas con el entorno aislado de <strong class="text-slate-900">Flatpak</strong>, que impiden a las aplicaciones simular pulsaciones de teclado salvo que el escritorio ofrezca un portal compatible.</span>
+                    </p>
+                    <div class="rounded-2xl bg-slate-50 border border-slate-200/80 p-4 space-y-2 text-sm text-slate-600 leading-relaxed">
+                        <p class="font-semibold text-slate-900">
+                            <span id="support-paste-sup-title-en">Which systems support direct pasting?</span>
+                            <span id="support-paste-sup-title-es" class="hidden">¿Qué sistemas sí soportan el pegado directo?</span>
+                        </p>
+                        <ul class="list-disc list-inside space-y-1.5">
+                            <li>
+                                <span id="support-paste-s1-en"><strong class="text-slate-900">X11 sessions:</strong> direct pasting works automatically (both in Flatpak and in .deb / AppImage).</span>
+                                <span id="support-paste-s1-es" class="hidden"><strong class="text-slate-900">Sesiones X11:</strong> el pegado directo funciona automáticamente (tanto en Flatpak como en .deb / AppImage).</span>
+                            </li>
+                            <li>
+                                <span id="support-paste-s2-en"><strong class="text-slate-900">GNOME (Ubuntu, Fedora, etc.) and KDE Plasma on Wayland:</strong> these desktops already include the keyboard portal, so you can enable <em>Direct paste on Wayland</em> in Petra's Settings.</span>
+                                <span id="support-paste-s2-es" class="hidden"><strong class="text-slate-900">GNOME (Ubuntu, Fedora, etc.) y KDE Plasma en Wayland:</strong> ya incluyen el portal de teclado y permiten activar <em>Pegado directo en Wayland</em> desde la configuración de Petra.</span>
+                            </li>
+                            <li>
+                                <span id="support-paste-s3-en"><strong class="text-slate-900">Other Wayland desktops (such as Cinnamon on Wayland):</strong> they do not support this portal yet, which is likely why direct pasting is unavailable on your system for now.</span>
+                                <span id="support-paste-s3-es" class="hidden"><strong class="text-slate-900">Otros escritorios en Wayland (como Cinnamon en Wayland):</strong> todavía no implementan este portal, por lo que es probable que tu sistema aún no lo soporte y por eso Petra use <kbd class="bg-black/5 rounded px-1 py-0.5 text-slate-800 text-xs font-semibold">Ctrl + V</kbd>.</span>
+                            </li>
+                        </ul>
+                    </div>
+                    <p class="text-slate-500 text-xs leading-relaxed">
+                        <span id="support-paste-tip-en">Tip: if direct pasting is essential for you, using an <strong class="text-slate-700">X11</strong> session (or installing the native <strong class="text-slate-700">.deb</strong> / <strong class="text-slate-700">AppImage</strong> version outside Flatpak) allows automatic pasting on supported desktops.</span>
+                        <span id="support-paste-tip-es" class="hidden">Consejo: si necesitas el pegado automático, usar una sesión <strong class="text-slate-700">X11</strong> (o la versión <strong class="text-slate-700">.deb</strong> / <strong class="text-slate-700">AppImage</strong> fuera del entorno aislado de Flatpak) permite habilitarlo en sistemas compatibles.</span>
+                    </p>
+                </div>
+
+                <!-- Topic Detail: Manual shortcut guide -->
                 <div id="supportDetail-shortcut" class="hidden space-y-4">
                     <h4 class="text-slate-900 text-base font-bold tracking-tight">
-                        <span id="support-sc-title-en">Add the keyboard shortcut manually (Flatpak)</span>
-                        <span id="support-sc-title-es" class="hidden">Agregar el atajo manualmente (Flatpak)</span>
+                        <span id="support-sc-title-en">Add the keyboard shortcut manually</span>
+                        <span id="support-sc-title-es" class="hidden">Agregar el atajo manualmente</span>
                     </h4>
                     <p class="text-slate-600 text-sm leading-relaxed">
                         <span id="support-sc-intro-en">Your system does not allow automatically adding the shortcut to open and close the clipboard whenever you press your key combination, so you need to add it manually.</span>
@@ -482,12 +568,83 @@
                                     <span id="support-copy-es" class="hidden">[copiar]</span>
                                 </button>
                             </div>
+                            <p class="mt-1.5 text-xs text-slate-500 leading-relaxed">
+                                <span id="support-sc-altcmd-en">If you use <strong class="text-slate-700">.deb</strong>, use <code class="bg-black/5 rounded px-1 py-0.5 text-slate-800">/usr/bin/petra --toggle</code>; if you use <strong class="text-slate-700">AppImage</strong>, use <code class="bg-black/5 rounded px-1 py-0.5 text-slate-800">/path/to/Petra.AppImage --toggle</code>.</span>
+                                <span id="support-sc-altcmd-es" class="hidden">Si usas <strong class="text-slate-700">.deb</strong>, usa <code class="bg-black/5 rounded px-1 py-0.5 text-slate-800">/usr/bin/petra --toggle</code>; si usas <strong class="text-slate-700">AppImage</strong>, usa <code class="bg-black/5 rounded px-1 py-0.5 text-slate-800">/ruta/al/Petra.AppImage --toggle</code>.</span>
+                            </p>
                         </li>
                         <li>
                             <span id="support-sc-step4-en">Save the shortcut, select it, <strong class="text-slate-900">double-click on the unassigned slot</strong>, and press the key combination you want to use to open Petra (for example <kbd class="bg-black/5 rounded px-1.5 py-0.5 text-slate-800 text-xs font-semibold">Super + V</kbd> or <kbd class="bg-black/5 rounded px-1.5 py-0.5 text-slate-800 text-xs font-semibold">Alt + X</kbd>). Once pressed, it will be registered.</span>
                             <span id="support-sc-step4-es" class="hidden">Guarda el atajo, selecciónalo, haz <strong class="text-slate-900">doble clic en el espacio sin asignar</strong> y presiona la combinación de teclas con la que prefieras abrir Petra (por ejemplo <kbd class="bg-black/5 rounded px-1.5 py-0.5 text-slate-800 text-xs font-semibold">Super + V</kbd> o <kbd class="bg-black/5 rounded px-1.5 py-0.5 text-slate-800 text-xs font-semibold">Alt + X</kbd>). Con eso ya quedará registrado.</span>
                         </li>
                     </ol>
+                </div>
+
+                <!-- Topic Detail: Shortcut troubleshooting for .deb / AppImage -->
+                <div id="supportDetail-shortcut-native" class="hidden space-y-4">
+                    <h4 class="text-slate-900 text-base font-bold tracking-tight">
+                        <span id="support-scn-title-en">Shortcut not responding (.deb or AppImage)</span>
+                        <span id="support-scn-title-es" class="hidden">El atajo no responde (.deb o AppImage)</span>
+                    </h4>
+                    <p class="text-slate-600 text-sm leading-relaxed">
+                        <span id="support-scn-intro-en">When Petra is installed via <strong class="text-slate-900">.deb</strong> or <strong class="text-slate-900">AppImage</strong>, the shortcut is registered automatically. If it doesn't respond, it is usually conflicting with another app or a system shortcut.</span>
+                        <span id="support-scn-intro-es" class="hidden">Cuando usas Petra en <strong class="text-slate-900">.deb</strong> o <strong class="text-slate-900">AppImage</strong>, el atajo se registra automáticamente. Si no responde, lo más probable es que esté entrando en conflicto con otro programa o con un atajo del sistema.</span>
+                    </p>
+                    <ol class="space-y-2.5 text-sm text-slate-600 leading-relaxed list-decimal list-inside">
+                        <li>
+                            <span id="support-scn-s1-en"><strong class="text-slate-900">Try a different key combination:</strong> open Petra's Settings and switch to another shortcut such as <kbd class="bg-black/5 rounded px-1.5 py-0.5 text-slate-800 text-xs font-semibold">Alt + X</kbd>, <kbd class="bg-black/5 rounded px-1.5 py-0.5 text-slate-800 text-xs font-semibold">Alt + Space</kbd>, or <kbd class="bg-black/5 rounded px-1.5 py-0.5 text-slate-800 text-xs font-semibold">Ctrl + Alt + V</kbd> (combinations like <kbd class="bg-black/5 rounded px-1.5 py-0.5 text-slate-800 text-xs font-semibold">Super + V</kbd> are often already taken by the desktop).</span>
+                            <span id="support-scn-s1-es" class="hidden"><strong class="text-slate-900">Prueba otra combinación de teclas:</strong> entra a Configuración de Petra y elige otro atajo como <kbd class="bg-black/5 rounded px-1.5 py-0.5 text-slate-800 text-xs font-semibold">Alt + X</kbd>, <kbd class="bg-black/5 rounded px-1.5 py-0.5 text-slate-800 text-xs font-semibold">Alt + Space</kbd> o <kbd class="bg-black/5 rounded px-1.5 py-0.5 text-slate-800 text-xs font-semibold">Ctrl + Alt + V</kbd> (atajos como <kbd class="bg-black/5 rounded px-1.5 py-0.5 text-slate-800 text-xs font-semibold">Super + V</kbd> suelen estar ocupados por el escritorio).</span>
+                        </li>
+                        <li>
+                            <span id="support-scn-s2-en"><strong class="text-slate-900">Check for duplicate shortcuts:</strong> go to your desktop's <em>Keyboard → Shortcuts</em> settings and verify no other program (or an older Petra entry) is using the same shortcut.</span>
+                            <span id="support-scn-s2-es" class="hidden"><strong class="text-slate-900">Revisa atajos duplicados:</strong> entra a <em>Teclado → Atajos</em> en tu sistema y comprueba que no haya otro programa (ni una entrada anterior de Petra) usando la misma combinación.</span>
+                        </li>
+                        <li>
+                            <span id="support-scn-s3-en"><strong class="text-slate-900">If you use AppImage:</strong> make sure you haven't moved or renamed the <code class="bg-black/5 rounded px-1 py-0.5 text-slate-800">.AppImage</code> file after setting the shortcut; if you did, save the shortcut again in Petra's Settings to update its path.</span>
+                            <span id="support-scn-s3-es" class="hidden"><strong class="text-slate-900">Si usas AppImage:</strong> asegúrate de no haber movido o renombrado el archivo <code class="bg-black/5 rounded px-1 py-0.5 text-slate-800">.AppImage</code> después de guardar el atajo; si lo moviste, vuelve a guardar el atajo en Configuración de Petra para actualizar su ruta.</span>
+                        </li>
+                    </ol>
+                    <p class="pt-1 text-xs text-slate-500 leading-relaxed">
+                        <span id="support-scn-fallback-en">If none of the above works: </span>
+                        <span id="support-scn-fallback-es" class="hidden">Si nada de esto funciona: </span>
+                        <button type="button" onclick="showSupportTopic('shortcut')"
+                            class="text-sky-600 hover:text-sky-700 font-semibold underline cursor-pointer">
+                            <span id="support-scn-link-en">Adding the shortcut manually might also work</span>
+                            <span id="support-scn-link-es" class="hidden">También podría funcionar agregar el atajo manualmente</span>
+                        </button>
+                    </p>
+                </div>
+
+                <!-- Topic Detail: Copying image files from file manager (Flatpak) -->
+                <div id="supportDetail-file-images" class="hidden space-y-4">
+                    <h4 class="text-slate-900 text-base font-bold tracking-tight">
+                        <span id="support-fi-title-en">Why can't I copy images directly from my file manager?</span>
+                        <span id="support-fi-title-es" class="hidden">¿Por qué no puedo copiar imágenes directamente desde mi gestor de archivos?</span>
+                    </h4>
+                    <p class="text-slate-600 text-sm leading-relaxed">
+                        <span id="support-fi-p1-en">When you use Petra from <strong class="text-slate-900">Flatpak</strong>, the application runs inside a secure sandbox that isolates it from your personal folders. Because of this restriction, copying an image file directly from your file manager (<kbd class="bg-black/5 rounded px-1.5 py-0.5 text-slate-800 text-xs font-semibold">Ctrl + C</kbd>) requires your file manager to support the modern <strong class="text-slate-900">FileTransfer</strong> portal.</span>
+                        <span id="support-fi-p1-es" class="hidden">Cuando utilizas Petra desde <strong class="text-slate-900">Flatpak</strong>, la aplicación se ejecuta dentro de un entorno seguro que la aísla de tus carpetas personales. Por esta restricción, copiar un archivo de imagen directamente desde tu gestor de archivos (<kbd class="bg-black/5 rounded px-1.5 py-0.5 text-slate-800 text-xs font-semibold">Ctrl + C</kbd>) requiere que el gestor de archivos soporte el portal <strong class="text-slate-900">FileTransfer</strong>.</span>
+                    </p>
+                    <div class="rounded-2xl bg-slate-50 border border-slate-200/80 p-4 space-y-2 text-sm text-slate-600 leading-relaxed">
+                        <p class="font-semibold text-slate-900">
+                            <span id="support-fi-sup-title-en">Current compatibility</span>
+                            <span id="support-fi-sup-title-es" class="hidden">Compatibilidad actual</span>
+                        </p>
+                        <ul class="list-disc list-inside space-y-1.5">
+                            <li>
+                                <span id="support-fi-s1-en"><strong class="text-slate-900">Supported:</strong> file managers such as <strong class="text-slate-900">Nautilus (GNOME Files)</strong> and <strong class="text-slate-900">Dolphin (KDE)</strong> already support this portal, so copying image files works automatically there.</span>
+                                <span id="support-fi-s1-es" class="hidden"><strong class="text-slate-900">Compatibles:</strong> gestores de archivos como <strong class="text-slate-900">Nautilus (Archivos de GNOME)</strong> y <strong class="text-slate-900">Dolphin (KDE)</strong> ya lo soportan, por lo que ahí funciona automáticamente.</span>
+                            </li>
+                            <li>
+                                <span id="support-fi-s2-en"><strong class="text-slate-900">Not supported yet:</strong> other file managers (such as <strong class="text-slate-900">Nemo</strong> on Linux Mint / Cinnamon) do not implement it yet, so it cannot be enabled from Petra for now — that is likely why it does not work on your system.</span>
+                                <span id="support-fi-s2-es" class="hidden"><strong class="text-slate-900">Aún sin soporte:</strong> otros gestores (como <strong class="text-slate-900">Nemo</strong> en Linux Mint / Cinnamon) todavía no lo implementan y de momento no se puede activar desde Petra; es probable que esa sea la razón en tu sistema.</span>
+                            </li>
+                        </ul>
+                    </div>
+                    <p class="text-slate-600 text-sm leading-relaxed">
+                        <span id="support-fi-alt-en">Copying images from your browser, screenshot tool, or image viewer works normally in Flatpak. If you specifically need to copy image files directly from your file manager, the <strong class="text-slate-900">.deb</strong> or <strong class="text-slate-900">AppImage</strong> version (outside the Flatpak sandbox) supports it directly.</span>
+                        <span id="support-fi-alt-es" class="hidden">Copiar imágenes desde el navegador, capturas de pantalla o un visor de imágenes funciona con normalidad en Flatpak. Si necesitas copiar archivos de imagen directamente desde tu gestor de archivos, la versión <strong class="text-slate-900">.deb</strong> o <strong class="text-slate-900">AppImage</strong> (fuera del entorno aislado de Flatpak) sí lo permite directamente.</span>
+                    </p>
                 </div>
             </div>
 
@@ -689,6 +846,17 @@
             document.body.removeChild(ta);
         }
 
+        function toggleSupportSubmenu(id) {
+            const sub = document.getElementById(`support-submenu-${id}`);
+            const arrow = document.getElementById(`support-subarrow-${id}`);
+            if (!sub) return;
+            const opening = sub.classList.contains('hidden');
+            sub.classList.toggle('hidden', !opening);
+            if (arrow) {
+                arrow.style.transform = opening ? 'rotate(180deg)' : 'rotate(0deg)';
+            }
+        }
+
         function showSupportList() {
             const listView = document.getElementById('supportListView');
             const footer = document.getElementById('supportModalFooter');
@@ -888,6 +1056,12 @@
             const hash = window.location.hash;
             if (hash === '#support-shortcut') {
                 openSupportModal('shortcut');
+            } else if (hash === '#support-shortcut-native') {
+                openSupportModal('shortcut-native');
+            } else if (hash === '#support-paste') {
+                openSupportModal('paste');
+            } else if (hash === '#support-file-images') {
+                openSupportModal('file-images');
             } else if (hash === '#support' || hash === '#soporte') {
                 openSupportModal('list');
             }
