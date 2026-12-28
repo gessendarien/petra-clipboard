@@ -40,6 +40,7 @@ GITHUB_API_URL = (
     "https://api.github.com/repos/gessendarien/petra-clipboard/releases/latest"
 )
 DEFAULT_FLATPAK_ID = "io.github.gessendarien.petra-clipboard"
+FLATPAK_PORTAL_UPDATE_SENTINEL = "flatpak-update"
 
 
 # ---------------------------------------------------------------------------
@@ -175,16 +176,234 @@ def _verify_sha256(filepath: str, expected: str) -> bool:
 # ---------------------------------------------------------------------------
 
 class UpdateChecker(QThread):
-    """Background thread that checks for a newer release on GitHub."""
+    """Background thread that checks for a newer release.
+
+    - Native (.deb / AppImage / Snap): checks GitHub Releases API.
+    - Flatpak: uses the official sandbox-native
+      ``org.freedesktop.portal.Flatpak.CreateUpdateMonitor`` D-Bus portal
+      (requires zero extra Flatpak permissions and zero network access).
+    """
 
     update_available = pyqtSignal(str)
     no_update = pyqtSignal()
 
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self._stop_requested = False
+        self._glib = None
+        self._glib_loop = None
+
+    def stop(self):
+        """Stop any running Flatpak portal monitor loop cleanly."""
+        self._stop_requested = True
+        if self._glib is not None and self._glib_loop is not None:
+            try:
+                self._glib.g_main_loop_quit(self._glib_loop)
+            except Exception:
+                pass
+
+    def _monitor_flatpak_portal(self):
+        """Watch org.freedesktop.portal.Flatpak.UpdateMonitor for updates."""
+        import ctypes
+        import re
+
+        try:
+            glib = ctypes.CDLL("libglib-2.0.so.0")
+            gio = ctypes.CDLL("libgio-2.0.so.0")
+        except OSError:
+            self.no_update.emit()
+            return
+
+        glib.g_main_context_new.argtypes = []
+        glib.g_main_context_new.restype = ctypes.c_void_p
+        glib.g_main_context_push_thread_default.argtypes = [ctypes.c_void_p]
+        glib.g_main_context_pop_thread_default.argtypes = [ctypes.c_void_p]
+        glib.g_main_context_unref.argtypes = [ctypes.c_void_p]
+        glib.g_main_loop_new.argtypes = [ctypes.c_void_p, ctypes.c_int]
+        glib.g_main_loop_new.restype = ctypes.c_void_p
+        glib.g_main_loop_run.argtypes = [ctypes.c_void_p]
+        glib.g_main_loop_quit.argtypes = [ctypes.c_void_p]
+        glib.g_main_loop_unref.argtypes = [ctypes.c_void_p]
+        glib.g_variant_type_new.argtypes = [ctypes.c_char_p]
+        glib.g_variant_type_new.restype = ctypes.c_void_p
+        glib.g_variant_type_free.argtypes = [ctypes.c_void_p]
+        glib.g_variant_parse.argtypes = [
+            ctypes.c_void_p, ctypes.c_char_p, ctypes.c_void_p,
+            ctypes.c_void_p, ctypes.c_void_p,
+        ]
+        glib.g_variant_parse.restype = ctypes.c_void_p
+        glib.g_variant_print.argtypes = [ctypes.c_void_p, ctypes.c_int]
+        glib.g_variant_print.restype = ctypes.c_void_p
+        glib.g_variant_unref.argtypes = [ctypes.c_void_p]
+        glib.g_free.argtypes = [ctypes.c_void_p]
+        glib.g_error_free.argtypes = [ctypes.c_void_p]
+
+        gio.g_bus_get_sync.argtypes = [ctypes.c_int, ctypes.c_void_p, ctypes.c_void_p]
+        gio.g_bus_get_sync.restype = ctypes.c_void_p
+        gio.g_dbus_connection_call_sync.argtypes = [
+            ctypes.c_void_p, ctypes.c_char_p, ctypes.c_char_p, ctypes.c_char_p,
+            ctypes.c_char_p, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_int,
+            ctypes.c_int, ctypes.c_void_p, ctypes.c_void_p,
+        ]
+        gio.g_dbus_connection_call_sync.restype = ctypes.c_void_p
+        gio.g_dbus_connection_signal_subscribe.argtypes = [
+            ctypes.c_void_p, ctypes.c_char_p, ctypes.c_char_p, ctypes.c_char_p,
+            ctypes.c_char_p, ctypes.c_char_p, ctypes.c_uint, ctypes.c_void_p,
+            ctypes.c_void_p, ctypes.c_void_p,
+        ]
+        gio.g_dbus_connection_signal_subscribe.restype = ctypes.c_uint
+        gio.g_dbus_connection_signal_unsubscribe.argtypes = [ctypes.c_void_p, ctypes.c_uint]
+
+        ctx = glib.g_main_context_new()
+        glib.g_main_context_push_thread_default(ctx)
+        loop = glib.g_main_loop_new(ctx, 0)
+        self._glib = glib
+        self._glib_loop = loop
+
+        conn = None
+        handle = None
+        sub_id = 0
+        found = [False]
+
+        try:
+            err = ctypes.c_void_p()
+            conn = gio.g_bus_get_sync(2, None, ctypes.byref(err))  # G_BUS_TYPE_SESSION
+            if err.value:
+                glib.g_error_free(err)
+                conn = None
+            if not conn or self._stop_requested:
+                self.no_update.emit()
+                return
+
+            sig_cb_type = ctypes.CFUNCTYPE(
+                None,
+                ctypes.c_void_p, ctypes.c_char_p, ctypes.c_char_p,
+                ctypes.c_char_p, ctypes.c_char_p, ctypes.c_void_p, ctypes.c_void_p,
+            )
+
+            def _on_update_available(_c, _sender, path, _iface, _name, params, _ud):
+                if handle and path and path.decode("utf-8", "ignore") != handle:
+                    return
+                printed = ""
+                if params:
+                    p = glib.g_variant_print(params, 1)
+                    if p:
+                        printed = ctypes.string_at(p).decode("utf-8", "ignore")
+                        glib.g_free(p)
+
+                running_m = re.search(r"'running-commit':\s*<'([^']+)'>", printed)
+                local_m = re.search(r"'local-commit':\s*<'([^']+)'>", printed)
+                remote_m = re.search(r"'remote-commit':\s*<'([^']+)'>", printed)
+                running = running_m.group(1) if running_m else ""
+                local = local_m.group(1) if local_m else ""
+                remote = remote_m.group(1) if remote_m else ""
+
+                has_newer = (
+                    (remote and remote != running)
+                    or (local and local != running)
+                    or (not running and not local and not remote)
+                )
+                if has_newer and not found[0]:
+                    found[0] = True
+                    self.update_available.emit(FLATPAK_PORTAL_UPDATE_SENTINEL)
+                    glib.g_main_loop_quit(loop)
+
+            cb_ref = sig_cb_type(_on_update_available)
+            sub_id = gio.g_dbus_connection_signal_subscribe(
+                conn,
+                b"org.freedesktop.portal.Flatpak",
+                b"org.freedesktop.portal.Flatpak.UpdateMonitor",
+                b"UpdateAvailable",
+                None,
+                None,
+                0,
+                cb_ref,
+                None,
+                None,
+            )
+
+            vt = glib.g_variant_type_new(b"(a{sv})")
+            params = glib.g_variant_parse(vt, b"({},)", None, None, None)
+            glib.g_variant_type_free(vt)
+
+            err = ctypes.c_void_p()
+            res = gio.g_dbus_connection_call_sync(
+                conn,
+                b"org.freedesktop.portal.Flatpak",
+                b"/org/freedesktop/portal/Flatpak",
+                b"org.freedesktop.portal.Flatpak",
+                b"CreateUpdateMonitor",
+                params,
+                None,
+                0,
+                5000,
+                None,
+                ctypes.byref(err),
+            )
+            if err.value:
+                glib.g_error_free(err)
+                res = None
+            if not res:
+                self.no_update.emit()
+                return
+
+            p = glib.g_variant_print(res, 1)
+            if p:
+                out_str = ctypes.string_at(p).decode("utf-8", "ignore")
+                glib.g_free(p)
+                m = re.search(r"'([^']+)'", out_str)
+                if m:
+                    handle = m.group(1)
+            glib.g_variant_unref(res)
+
+            if not handle or self._stop_requested:
+                self.no_update.emit()
+                return
+
+            # Block idle on D-Bus until UpdateAvailable fires or app exits
+            glib.g_main_loop_run(loop)
+        except Exception:
+            pass
+        finally:
+            if conn and sub_id:
+                try:
+                    gio.g_dbus_connection_signal_unsubscribe(conn, sub_id)
+                except Exception:
+                    pass
+            if conn and handle:
+                try:
+                    err = ctypes.c_void_p()
+                    res = gio.g_dbus_connection_call_sync(
+                        conn,
+                        b"org.freedesktop.portal.Flatpak",
+                        handle.encode("utf-8"),
+                        b"org.freedesktop.portal.Flatpak.UpdateMonitor",
+                        b"Close",
+                        None,
+                        None,
+                        0,
+                        2000,
+                        None,
+                        ctypes.byref(err),
+                    )
+                    if err.value:
+                        glib.g_error_free(err)
+                    if res:
+                        glib.g_variant_unref(res)
+                except Exception:
+                    pass
+            self._glib_loop = None
+            self._glib = None
+            try:
+                glib.g_main_loop_unref(loop)
+                glib.g_main_context_pop_thread_default(ctx)
+                glib.g_main_context_unref(ctx)
+            except Exception:
+                pass
+
     def run(self):
         if detect_install_type() == "flatpak":
-            # Flatpak updates are managed exclusively by Flathub / software store;
-            # never perform network update checks inside the Flatpak sandbox.
-            self.no_update.emit()
+            self._monitor_flatpak_portal()
             return
 
         latest = fetch_latest_version()

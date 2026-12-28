@@ -413,7 +413,7 @@ class SettingsDialog(QDialog):
 
         # Wayland direct auto-paste via RemoteDesktop portal (only if portal is available)
         self.wayland_auto_paste_cb = None
-        sim = getattr(self.parent(), 'input_simulator', None) if self.parent() else None
+        self.wayland_manual_paste_hint = None
         if (
             sim is not None
             and getattr(sim, 'display_server', None) == 'wayland'
@@ -424,6 +424,20 @@ class SettingsDialog(QDialog):
             self.wayland_auto_paste_cb = QCheckBox("Pegado directo en Wayland (permiso de teclado)")
             self.wayland_auto_paste_cb.setObjectName("settings_checkbox")
             layout.addWidget(self.wayland_auto_paste_cb)
+        elif is_wayland and not bool(getattr(sim, 'auto_paste_available', False)):
+            self.wayland_manual_paste_hint = QLabel()
+            self.wayland_manual_paste_hint.setObjectName("settings_label")
+            self.wayland_manual_paste_hint.setWordWrap(True)
+            self.wayland_manual_paste_hint.setTextFormat(Qt.TextFormat.RichText)
+            self.wayland_manual_paste_hint.setOpenExternalLinks(False)
+            self.wayland_manual_paste_hint.setTextInteractionFlags(
+                Qt.TextInteractionFlag.LinksAccessibleByMouse
+            )
+            self.wayland_manual_paste_hint.setContextMenuPolicy(Qt.ContextMenuPolicy.NoContextMenu)
+            self.wayland_manual_paste_hint.setStyleSheet("font-size: 11px; background: transparent;")
+            self.wayland_manual_paste_hint.linkActivated.connect(self._on_open_flatpak_support)
+            layout.addWidget(self.wayland_manual_paste_hint)
+            dialog_height += 58
 
         self.setFixedSize(400, dialog_height)
 
@@ -658,6 +672,7 @@ class SettingsDialog(QDialog):
                 'autostart': "Iniciar con el sistema",
                 'wayland_auto_paste': "Pegado directo en Wayland (permiso de teclado)",
                 'wayland_auto_paste_tooltip': "Usa el portal RemoteDesktop para pegar automáticamente (Ctrl+V).\nEn GNOME puede mostrarse un indicador en la barra superior mientras la sesión esté activa.",
+                'wayland_manual_paste_hint': "Tu sistema usa Wayland como entorno gráfico y el pegado directo no es soportado, por lo que al elegir un elemento estará listo para ser usado con el atajo Ctrl + V.",
                 'shortcut': "⚠ Atajo:",
                 'shortcut_tooltip': "Algunos atajos pueden entrar en conflicto con otros programas y hacer que Petra no responda correctamente",
                 'shortcut_error': "Error al registrar el atajo. Es posible que otra aplicación ya lo esté usando.",
@@ -686,6 +701,7 @@ class SettingsDialog(QDialog):
                 'autostart': "Start with system",
                 'wayland_auto_paste': "Direct paste on Wayland (keyboard permission)",
                 'wayland_auto_paste_tooltip': "Uses the RemoteDesktop portal for automatic pasting (Ctrl+V).\nGNOME may show a top-bar indicator while the session is active.",
+                'wayland_manual_paste_hint': "Your system uses Wayland as its display server and direct pasting is not supported, so selecting an item makes it ready to use with the Ctrl + V shortcut.",
                 'shortcut': "⚠ Shortcut:",
                 'shortcut_tooltip': "Some shortcuts may conflict with other programs and cause Petra to become unresponsive",
                 'shortcut_error': "Error registering shortcut. Another application might be using it.",
@@ -719,6 +735,28 @@ class SettingsDialog(QDialog):
             f"<a href=\"{support_url}\" style=\"color: {link_color}; text-decoration: underline;\">{link_text}</a>"
         )
 
+    def _render_wayland_manual_paste_hint(self, lang=None):
+        """Render the Wayland manual paste notice with a link to the website Support modal."""
+        if getattr(self, 'wayland_manual_paste_hint', None) is None:
+            return
+        from html import escape
+        if not lang:
+            lang = self.lang_combo.currentData() or 'es'
+        t = self.translations.get(lang, self.translations['es'])
+        theme_id = None
+        if self.parent() is not None:
+            theme_id = getattr(self.parent(), 'theme', None)
+        colors = self.themes_manager.get_theme_colors(theme_id)
+        link_color = colors.get('link_color') or colors.get('primary', '#64BAFF')
+        label_text = escape(t.get('wayland_manual_paste_hint', ''))
+        link_text = escape(t.get('flatpak_support_link', 'More info'))
+        support_lang = 'es' if lang == 'es' else 'en'
+        support_url = f"https://gessendarien.github.io/petra-clipboard/?lang={support_lang}#support-paste"
+        self.wayland_manual_paste_hint.setText(
+            f"{label_text}<br>"
+            f"<a href=\"{support_url}\" style=\"color: {link_color}; text-decoration: underline;\">{link_text}</a>"
+        )
+
     def _on_open_flatpak_support(self, url_str):
         """Open the official Support modal in the user's default browser."""
         if url_str:
@@ -731,6 +769,7 @@ class SettingsDialog(QDialog):
                 parent_theme = getattr(self.parent(), 'theme', 'dark')
                 self.themes_manager.apply_theme_to_widget(self, parent_theme)
                 self._render_flatpak_shortcut_hint()
+                self._render_wayland_manual_paste_hint()
         except Exception:
             pass
 
@@ -848,10 +887,10 @@ class SettingsDialog(QDialog):
                 self.lang_label.setText(t.get('language', self.lang_label.text()))
                 
             if hasattr(self, 'github_btn'):
-                if is_running_in_flatpak():
-                    self.github_btn.setToolTip(t.get('tooltip_flatpak_about', 'Versión y créditos'))
-                elif getattr(self, '_update_anim_active', False):
+                if getattr(self, '_update_anim_active', False):
                     self.github_btn.setToolTip(t.get('tooltip_update', 'Nueva versión disponible'))
+                elif is_running_in_flatpak():
+                    self.github_btn.setToolTip(t.get('tooltip_flatpak_about', 'Versión y créditos'))
                 else:
                     self.github_btn.setToolTip(t.get('tooltip_no_update', 'Tienes la ultima versión disponible'))
                 
@@ -881,6 +920,8 @@ class SettingsDialog(QDialog):
                 self.wayland_auto_paste_cb.setToolTip(
                     t.get('wayland_auto_paste_tooltip', '')
                 )
+            if getattr(self, 'wayland_manual_paste_hint', None) is not None:
+                self._render_wayland_manual_paste_hint(code)
                 
             if hasattr(self, 'save_btn'):
                 self.save_btn.setText(t.get('save', self.save_btn.text()))
@@ -1069,7 +1110,11 @@ class SettingsDialog(QDialog):
             ignored = parent_win.config.get('ignored_update')
         dlg = UpdateDialog(self, version, install_type, lang,
                            primary_color, current_version, theme_id, ignored)
-        dlg.exec()
+        try:
+            dlg.exec()
+        finally:
+            dlg.setParent(None)
+            dlg.deleteLater()
 
 
 class UpdateDialog(QDialog):
@@ -1081,6 +1126,8 @@ class UpdateDialog(QDialog):
             'about_title': 'Acerca de Petra',
             'version_label': 'Versión {version}',
             'update_available': 'Nueva versión disponible {version}',
+            'flatpak_update_available': 'Nueva versión disponible',
+            'flatpak_update_body': 'Realiza la actualización desde tu gestor de software.',
             'up_to_date': 'Tienes la última versión {version}',
             'snap_available': 'Nueva versión {version} disponible en la tienda de aplicaciones',
             'snap_up_to_date': 'Tienes la última versión {version}',
@@ -1095,6 +1142,8 @@ class UpdateDialog(QDialog):
             'about_title': 'About Petra',
             'version_label': 'Version {version}',
             'update_available': 'New version available {version}',
+            'flatpak_update_available': 'New version available',
+            'flatpak_update_body': 'Install the update from your software manager.',
             'up_to_date': 'You have the latest version {version}',
             'snap_available': 'New version {version} available in the app store',
             'snap_up_to_date': 'You have the latest version {version}',
@@ -1121,7 +1170,9 @@ class UpdateDialog(QDialog):
 
         self.setFixedWidth(380)
         self.setModal(True)
-        self.setWindowTitle(self.t['about_title'] if install_type == 'flatpak' else self.t['window_title'])
+        self.setWindowTitle(
+            self.t['window_title'] if (version or install_type != 'flatpak') else self.t['about_title']
+        )
         self.setObjectName("SettingsDialog")
         self._apply_theme_style(parent, theme_id)
 
@@ -1131,13 +1182,24 @@ class UpdateDialog(QDialog):
 
         # ── Title label ──
         if install_type == 'flatpak':
-            title = QLabel(self.t['version_label'].format(version=current_version))
+            if version:
+                if version == 'flatpak-update':
+                    title_text = self.t['flatpak_update_available']
+                else:
+                    title_text = self.t['update_available'].format(version=version)
+            else:
+                title_text = self.t['version_label'].format(version=current_version)
+            title = QLabel(title_text)
         elif version:
             title = QLabel(self.t['update_available'].format(version=version))
         else:
             title = QLabel(self.t['up_to_date'].format(version=current_version))
+        tm = ThemesManager()
+        is_light_theme = (tm.get_icons_folder(theme_id) == 'light') if theme_id else False
+        text_color = '#000000' if is_light_theme else '#FFFFFF'
+
         title.setObjectName("settings_label")
-        title.setStyleSheet("font-weight: bold; background: transparent;")
+        title.setStyleSheet(f"font-weight: bold; color: {text_color}; background: transparent;")
         title.setAlignment(Qt.AlignmentFlag.AlignCenter)
         title.setWordWrap(True)
         layout.addWidget(title)
@@ -1145,12 +1207,20 @@ class UpdateDialog(QDialog):
         store_managed = install_type in ('snap', 'flatpak')
 
         # ── Body (depends on install_type) ──
-        if install_type == 'snap':
+        if install_type == 'flatpak' and version:
+            body = QLabel(self.t['flatpak_update_body'])
+            body.setObjectName("settings_label")
+            body.setStyleSheet(f"color: {text_color}; background: transparent;")
+            body.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            body.setWordWrap(True)
+            layout.addWidget(body)
+        elif install_type == 'snap':
             if version:
                 body = QLabel(self.t['snap_available'].format(version=version))
             else:
                 body = QLabel(self.t['snap_up_to_date'].format(version=current_version))
             body.setObjectName("settings_label")
+            body.setStyleSheet(f"color: {text_color}; background: transparent;")
             body.setAlignment(Qt.AlignmentFlag.AlignCenter)
             body.setWordWrap(True)
             layout.addWidget(body)
