@@ -482,7 +482,8 @@ class ClipItem(QFrame):
                 text_label.setObjectName("clip_text_link")
                 text_label.setTextFormat(Qt.TextFormat.RichText)
                 text_label.setOpenExternalLinks(False)
-                text_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextBrowserInteraction)
+                text_label.setTextInteractionFlags(Qt.TextInteractionFlag.LinksAccessibleByMouse)
+                text_label.setContextMenuPolicy(Qt.ContextMenuPolicy.NoContextMenu)
                 text_label.setWordWrap(False)
                 text_label.linkActivated.connect(self._on_qr_link_activated)
             else:
@@ -537,7 +538,8 @@ class ClipItem(QFrame):
             text_label.setObjectName("clip_text_link")
             text_label.setTextFormat(Qt.TextFormat.RichText)
             text_label.setOpenExternalLinks(True)
-            text_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextBrowserInteraction)
+            text_label.setTextInteractionFlags(Qt.TextInteractionFlag.LinksAccessibleByMouse)
+            text_label.setContextMenuPolicy(Qt.ContextMenuPolicy.NoContextMenu)
             text_label.setWordWrap(False)
         else:
             # For images, truncate preserving file extension

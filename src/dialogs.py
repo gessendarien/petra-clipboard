@@ -1,6 +1,6 @@
 from PyQt6.QtWidgets import (QApplication, QDialog, QVBoxLayout, QHBoxLayout, QLabel, QGridLayout, 
                              QSpinBox, QCheckBox, QPushButton, QWidget, QComboBox, QSizePolicy,
-                             QProgressBar, QMessageBox, QStackedWidget)
+                             QProgressBar, QStackedWidget)
 from PyQt6.QtCore import Qt, QSize, QTimer, QUrl, QObject, QRectF, pyqtSlot
 from PyQt6.QtGui import QIcon, QDesktopServices, QPixmap, QPainter
 from pathlib import Path
@@ -1142,6 +1142,7 @@ class UpdateDialog(QDialog):
             'update': 'Actualizar',
             'update_title': 'Actualización',
             'error_title': 'Error',
+            'ok': 'Aceptar',
         },
         'en': {
             'window_title': 'Update',
@@ -1158,6 +1159,7 @@ class UpdateDialog(QDialog):
             'update': 'Update',
             'update_title': 'Update',
             'error_title': 'Error',
+            'ok': 'OK',
         },
     }
 
@@ -1167,6 +1169,8 @@ class UpdateDialog(QDialog):
         super().__init__(parent)
         self.version = version
         self.install_type = install_type
+        self.lang = lang
+        self._theme_id = theme_id
         self._downloader = None
         self.t = self.TRANSLATIONS.get(lang, self.TRANSLATIONS['es'])
         self._primary_color = primary_color
@@ -1203,6 +1207,7 @@ class UpdateDialog(QDialog):
         tm = ThemesManager()
         is_light_theme = (tm.get_icons_folder(theme_id) == 'light') if theme_id else False
         text_color = '#000000' if is_light_theme else '#FFFFFF'
+        self._text_color = text_color
 
         title.setObjectName("settings_label")
         title.setStyleSheet(f"font-weight: bold; color: {text_color}; background: transparent;")
@@ -1259,13 +1264,13 @@ class UpdateDialog(QDialog):
             btn_row.addSpacing(12)
 
             self._update_stack = QStackedWidget()
-            self._update_stack.setStyleSheet("background: transparent;")
+            self._update_stack.setObjectName("update_stack")
             self._update_stack.setSizePolicy(
                 QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed
             )
 
             update_page = QWidget()
-            update_page.setStyleSheet("background: transparent;")
+            update_page.setObjectName("update_page")
             update_page_layout = QHBoxLayout(update_page)
             update_page_layout.setContentsMargins(0, 0, 0, 0)
             update_page_layout.addStretch()
@@ -1279,7 +1284,7 @@ class UpdateDialog(QDialog):
             update_page_layout.addWidget(self.update_btn)
 
             progress_page = QWidget()
-            progress_page.setStyleSheet("background: transparent;")
+            progress_page.setObjectName("progress_page")
             progress_page_layout = QHBoxLayout(progress_page)
             progress_page_layout.setContentsMargins(0, 0, 0, 0)
 
@@ -1297,20 +1302,78 @@ class UpdateDialog(QDialog):
 
         self.adjustSize()
 
-    def _apply_theme_style(self, parent, theme_id):
-        """Apply theme from themes_manager (like SettingsDialog), with input styling."""
-        pc = self._primary_color
-        text_color = "#FFFFFF"
-        # Use themes_manager to set base colors (background, text)
-        if parent and hasattr(parent, 'themes_manager') and theme_id:
+    def _build_dialog_stylesheet(self, parent, theme_id):
+        """Build a clean dialog stylesheet without painting QWidget dark/gray boxes behind labels or checkboxes."""
+        tm = getattr(parent, 'themes_manager', None) if parent else None
+        if tm is None:
+            tm = ThemesManager()
+        is_light_theme = (tm.get_icons_folder(theme_id) == 'light') if theme_id else False
+        bg_color = "#FFFFFF" if is_light_theme else "#1A1A1A"
+        text_color = "#000000" if is_light_theme else "#FFFFFF"
+        if theme_id:
             try:
-                parent.themes_manager.apply_theme_to_widget(self, theme_id)
-                colors = parent.themes_manager.get_theme_colors(theme_id)
-                text_color = colors.get('settings_text', colors.get('text_primary', '#FFFFFF'))
+                colors = tm.get_theme_colors(theme_id)
+                bg_color = colors.get('settings_window', bg_color)
             except Exception:
                 pass
-        # Override specific widget styles for progress bar
-        self.setStyleSheet(self.styleSheet() + f"""
+        return f"""
+            QDialog#SettingsDialog {{
+                background-color: {bg_color};
+                border-radius: 12px;
+            }}
+            QWidget#update_stack, QWidget#update_page, QWidget#progress_page {{
+                background-color: transparent;
+            }}
+            QLabel#settings_label {{
+                color: {text_color};
+                background-color: transparent;
+                font-size: 14px;
+            }}
+            QCheckBox#settings_checkbox {{
+                color: {text_color};
+                font-size: 14px;
+                spacing: 8px;
+            }}
+            QDialog#SettingsDialog QPushButton#settings_save_button {{
+                background-color: #1E1E1E;
+                color: #FFFFFF;
+                border: 1px solid #FFFFFF;
+                padding: 8px 16px;
+                border-radius: 4px;
+                font-size: 14px;
+                font-weight: bold;
+                min-width: 80px;
+            }}
+            QDialog#SettingsDialog QPushButton#settings_save_button:hover {{
+                background-color: #333333;
+            }}
+            QDialog#SettingsDialog QPushButton#settings_save_button:pressed {{
+                background-color: #333333;
+                padding-top: 9px;
+                padding-bottom: 7px;
+            }}
+            QDialog#SettingsDialog QPushButton#settings_save_button:disabled {{
+                background-color: #1E1E1E;
+                color: #888888;
+                border: 1px solid #888888;
+            }}
+            QDialog#SettingsDialog QPushButton#settings_close_button {{
+                background-color: #1E1E1E;
+                color: #FFFFFF;
+                border: 1px solid #FFFFFF;
+                padding: 8px 16px;
+                border-radius: 4px;
+                font-size: 14px;
+                min-width: 80px;
+            }}
+            QDialog#SettingsDialog QPushButton#settings_close_button:hover {{
+                background-color: #333333;
+            }}
+            QDialog#SettingsDialog QPushButton#settings_close_button:pressed {{
+                background-color: #333333;
+                padding-top: 9px;
+                padding-bottom: 7px;
+            }}
             QProgressBar {{
                 border: 1px solid #555;
                 border-radius: 4px;
@@ -1322,7 +1385,11 @@ class UpdateDialog(QDialog):
                 background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #337950, stop:1 #266241);
                 border-radius: 3px;
             }}
-        """)
+        """
+
+    def _apply_theme_style(self, parent, theme_id):
+        """Apply scoped dialog styling matching the active theme."""
+        self.setStyleSheet(self._build_dialog_stylesheet(parent, theme_id))
 
     def _on_ignore_toggled(self, checked):
         """Save/clear ignored_update immediately when checkbox is toggled."""
@@ -1355,10 +1422,50 @@ class UpdateDialog(QDialog):
             self.progress_bar.setVisible(True)
         self.progress_bar.setValue(0)
 
-        self._downloader = UpdateDownloader(self.version, self.install_type, self)
+        self._downloader = UpdateDownloader(
+            self.version, self.install_type, self, lang=self.lang
+        )
         self._downloader.progress.connect(self.progress_bar.setValue)
         self._downloader.finished.connect(self._on_update_finished)
         self._downloader.start()
+
+    def _show_error_dialog(self, message):
+        """Show a themed error dialog without default Qt label context menus or dark text strips."""
+        dlg = QDialog(self)
+        dlg.setWindowTitle(self.t['error_title'])
+        dlg.setModal(True)
+        dlg.setFixedWidth(360)
+        dlg.setObjectName("SettingsDialog")
+        dlg.setStyleSheet(self._build_dialog_stylesheet(self.parent(), self._theme_id))
+
+        layout = QVBoxLayout(dlg)
+        layout.setContentsMargins(20, 18, 20, 18)
+        layout.setSpacing(14)
+
+        lbl = QLabel(message)
+        lbl.setObjectName("settings_label")
+        lbl.setStyleSheet(f"color: {self._text_color}; background: transparent; font-size: 13px;")
+        lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        lbl.setWordWrap(True)
+        lbl.setTextInteractionFlags(Qt.TextInteractionFlag.NoTextInteraction)
+        lbl.setContextMenuPolicy(Qt.ContextMenuPolicy.NoContextMenu)
+        layout.addWidget(lbl)
+
+        btn_row = QHBoxLayout()
+        btn_row.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        ok_btn = QPushButton(self.t['ok'])
+        ok_btn.setObjectName("settings_close_button")
+        ok_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        ok_btn.clicked.connect(dlg.accept)
+        btn_row.addWidget(ok_btn)
+        layout.addLayout(btn_row)
+
+        dlg.adjustSize()
+        try:
+            dlg.exec()
+        finally:
+            dlg.setParent(None)
+            dlg.deleteLater()
 
     def _on_update_finished(self, success, message):
         parent_win = self.parent()
@@ -1382,7 +1489,7 @@ class UpdateDialog(QDialog):
                     if hasattr(self, 'update_btn'):
                         self.update_btn.setVisible(True)
             else:
-                QMessageBox.warning(self, self.t['error_title'], message)
+                self._show_error_dialog(message)
                 if parent_win:
                     parent_win.setEnabled(True)
                 if hasattr(self, '_update_stack'):

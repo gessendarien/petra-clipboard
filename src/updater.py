@@ -9,10 +9,10 @@ appimage, deb).
 import hashlib
 import json
 import os
-import shutil
 import stat
 import subprocess
 import sys
+import tempfile
 import urllib.request
 from pathlib import Path
 
@@ -419,10 +419,42 @@ class UpdateDownloader(QThread):
     progress = pyqtSignal(int)       # 0-100
     finished = pyqtSignal(bool, str)  # (success, message)
 
-    def __init__(self, version: str, install_type: str, parent=None):
+    ERRORS = {
+        "es": {
+            "unsupported": "Tipo de instalación no soportado",
+            "flatpak_managed": (
+                "Las actualizaciones de Flatpak se gestionan desde tu tienda de "
+                "software o con 'flatpak update'."
+            ),
+            "appimage_not_found": "No se encontró el archivo .AppImage",
+            "deb_not_found": "No se encontró el archivo .deb",
+            "download_failed": "Error al descargar el archivo",
+            "sha256_failed": "Verificación SHA256 fallida",
+            "appimage_replace_failed": "Error al reemplazar AppImage: {error}",
+            "deb_install_failed": "Error al instalar .deb",
+            "timeout": "Tiempo de espera agotado",
+        },
+        "en": {
+            "unsupported": "Unsupported installation type",
+            "flatpak_managed": (
+                "Flatpak updates are managed from your software manager "
+                "or with 'flatpak update'."
+            ),
+            "appimage_not_found": ".AppImage file not found",
+            "deb_not_found": ".deb file not found",
+            "download_failed": "Error downloading the file",
+            "sha256_failed": "SHA-256 verification failed",
+            "appimage_replace_failed": "Error replacing AppImage: {error}",
+            "deb_install_failed": "Error installing .deb",
+            "timeout": "Request timed out",
+        },
+    }
+
+    def __init__(self, version: str, install_type: str, parent=None, lang: str = "es"):
         super().__init__(parent)
         self.version = version
         self.install_type = install_type
+        self._err = self.ERRORS.get(lang, self.ERRORS["es"])
 
     def run(self):
         try:
@@ -433,67 +465,83 @@ class UpdateDownloader(QThread):
             elif self.install_type == "deb":
                 self._update_deb()
             else:
-                self.finished.emit(False, "Tipo de instalación no soportado")
+                self.finished.emit(False, self._err["unsupported"])
         except Exception as e:
             self.finished.emit(False, str(e))
 
     # -- flatpak -----------------------------------------------------------
     def _update_flatpak(self):
         # Flathub policy: sandboxed apps must not update themselves.
-        self.finished.emit(
-            False,
-            "Las actualizaciones de Flatpak se gestionan desde tu tienda de "
-            "software o con 'flatpak update'.",
-        )
+        self.finished.emit(False, self._err["flatpak_managed"])
 
     # -- appimage ----------------------------------------------------------
     def _update_appimage(self):
         url = fetch_release_asset_url(self.version, ".AppImage")
         if not url:
-            self.finished.emit(False, "No se encontró el asset .AppImage")
+            self.finished.emit(False, self._err["appimage_not_found"])
             return
-
-        tmp_path = "/tmp/petra-update.AppImage"
-        ok = _download_with_progress(url, tmp_path, self.progress.emit)
-        if not ok:
-            self.finished.emit(False, "Error al descargar el archivo")
-            return
-
-        # SHA-256 verification
-        expected_sha = _fetch_release_asset_sha256(".AppImage")
-        if expected_sha:
-            if not _verify_sha256(tmp_path, expected_sha):
-                self.finished.emit(False, "Verificación SHA256 fallida")
-                return
 
         dest = os.environ.get("APPIMAGE", sys.executable)
+        dest_path = Path(dest)
+        staged_path = None
         try:
-            # Preserve the user's chosen filename
-            dest_path = Path(dest)
-            shutil.move(tmp_path, str(dest_path))
-            os.chmod(str(dest_path), stat.S_IRWXU | stat.S_IRGRP | stat.S_IXGRP | stat.S_IROTH | stat.S_IXOTH)  # 755
+            # Stage the download in the same directory as the running AppImage so
+            # os.replace() performs an atomic same-filesystem rename (avoids
+            # ETXTBSY / Errno 26 when /tmp is on a different mount such as tmpfs).
+            fd, staged_path = tempfile.mkstemp(
+                dir=str(dest_path.parent),
+                prefix=f".{dest_path.name}.",
+                suffix=".tmp",
+            )
+            os.close(fd)
+
+            ok = _download_with_progress(url, staged_path, self.progress.emit)
+            if not ok:
+                self.finished.emit(False, self._err["download_failed"])
+                return
+
+            # SHA-256 verification
+            expected_sha = _fetch_release_asset_sha256(".AppImage")
+            if expected_sha:
+                if not _verify_sha256(staged_path, expected_sha):
+                    self.finished.emit(False, self._err["sha256_failed"])
+                    return
+
+            os.chmod(
+                staged_path,
+                stat.S_IRWXU | stat.S_IRGRP | stat.S_IXGRP | stat.S_IROTH | stat.S_IXOTH,  # 755
+            )
+            # Preserve the user's chosen filename via atomic rename
+            os.replace(staged_path, str(dest_path))
+            staged_path = None
             self.finished.emit(True, "")
         except Exception as e:
-            self.finished.emit(False, f"Error al reemplazar AppImage: {e}")
+            self.finished.emit(False, self._err["appimage_replace_failed"].format(error=e))
+        finally:
+            if staged_path and os.path.exists(staged_path):
+                try:
+                    os.unlink(staged_path)
+                except OSError:
+                    pass
 
     # -- deb ---------------------------------------------------------------
     def _update_deb(self):
         url = fetch_release_asset_url(self.version, ".deb")
         if not url:
-            self.finished.emit(False, "No se encontró el asset .deb")
+            self.finished.emit(False, self._err["deb_not_found"])
             return
 
         tmp_path = "/tmp/petra-update.deb"
         ok = _download_with_progress(url, tmp_path, self.progress.emit)
         if not ok:
-            self.finished.emit(False, "Error al descargar el archivo")
+            self.finished.emit(False, self._err["download_failed"])
             return
 
         # SHA-256 verification
         expected_sha = _fetch_release_asset_sha256(".deb")
         if expected_sha:
             if not _verify_sha256(tmp_path, expected_sha):
-                self.finished.emit(False, "Verificación SHA256 fallida")
+                self.finished.emit(False, self._err["sha256_failed"])
                 return
 
         try:
@@ -510,7 +558,7 @@ class UpdateDownloader(QThread):
                 # User cancelled pkexec authentication
                 self.finished.emit(False, "cancelled")
             else:
-                self.finished.emit(False, result.stderr or "Error al instalar .deb")
+                self.finished.emit(False, result.stderr or self._err["deb_install_failed"])
         except subprocess.TimeoutExpired:
-            self.finished.emit(False, "Tiempo de espera agotado")
+            self.finished.emit(False, self._err["timeout"])
 
