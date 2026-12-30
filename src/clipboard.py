@@ -86,6 +86,9 @@ class ImageTask(QRunnable):
 
 class ClipboardManager:
     def __init__(self):
+        if getattr(self, '_clipboard_initialized', False):
+            return
+        self._clipboard_initialized = True
         self.clips = []
         self.last_clipboard = ""
         self.image_store = ImageStore()

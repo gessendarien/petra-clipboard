@@ -1008,7 +1008,13 @@ class SettingsDialog(QDialog):
         
         layout.addLayout(btn_layout)
 
-        if dlg.exec() == QDialog.DialogCode.Accepted:
+        try:
+            accepted = (dlg.exec() == QDialog.DialogCode.Accepted)
+        finally:
+            dlg.setParent(None)
+            dlg.deleteLater()
+
+        if accepted:
             self.reject()
             if self.parent() and hasattr(self.parent(), 'quit_application'):
                 self.parent().quit_application()

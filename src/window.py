@@ -1,7 +1,7 @@
 from PyQt6.QtWidgets import (QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, 
                              QLineEdit, QPushButton, QScrollArea, QLabel, 
                              QGridLayout, QSizePolicy, QApplication, QGraphicsOpacityEffect,
-                             QSystemTrayIcon)
+                             QSystemTrayIcon, QDialog)
 from PyQt6.QtCore import Qt, QTimer, QThreadPool, QSize, QEvent, pyqtSignal
 from PyQt6.QtGui import QIcon, QPixmap, QFont, QColor, QPen, QLinearGradient
 from pathlib import Path
@@ -558,10 +558,46 @@ class PetraClipboard(QMainWindow, ClipboardManager, FilterManager, ConfigManager
         event.ignore()
         self.hide()
     
+    def _close_open_dialogs(self):
+        """Close all open modal/child QDialogs (innermost first).
+
+        Prevents Wayland/X11 modal deadlocks where hiding Petra from the
+        systray or global shortcut leaves a Settings/Preview/Update dialog
+        blocking input to the main window when reopened.
+        """
+        app = QApplication.instance()
+        if app is None:
+            return
+        try:
+            # Close active modal dialogs innermost-first (handles nested exec() loops)
+            for _ in range(10):
+                modal = app.activeModalWidget()
+                if modal is None or modal is self:
+                    break
+                if isinstance(modal, QDialog):
+                    modal.reject()
+                else:
+                    modal.close()
+            # Sweep any remaining visible QDialog top-levels (e.g. non-modal / loading dialogs)
+            for w in list(app.topLevelWidgets()):
+                if w is self or not w.isVisible():
+                    continue
+                if isinstance(w, QDialog):
+                    w.reject()
+        except Exception:
+            pass
+
     def quit_application(self):
         """Actually quit the application"""
+        self._close_open_dialogs()
         if hasattr(self, 'timer'):
             self.timer.stop()
+        if getattr(self, '_update_checker', None) is not None:
+            try:
+                self._update_checker.stop()
+                self._update_checker.wait(1000)
+            except Exception:
+                pass
         if hasattr(self, 'shortcut_manager'):
             self.shortcut_manager.cleanup_fifo()
         if hasattr(self, 'input_simulator'):
@@ -984,28 +1020,32 @@ class PetraClipboard(QMainWindow, ClipboardManager, FilterManager, ConfigManager
     def _ensure_window_icon(self):
         """Re-establece el ícono de la ventana para que aparezca en la barra de tareas."""
         try:
-            from PyQt6.QtGui import QPixmap
-            icon = QIcon()
-            icon_base = Path(__file__).parent.parent / "icons"
+            icon = getattr(self, '_cached_window_icon', None)
+            if icon is None or icon.isNull():
+                icon = QIcon()
+                icon_base = Path(__file__).parent.parent / "icons"
+                
+                # Use QPixmap to embed actual pixel data (sharp on all panels)
+                for size in [16, 32, 48, 64, 128, 256, 512]:
+                    png_path = icon_base / f"petra-{size}.png"
+                    if png_path.exists():
+                        pixmap = QPixmap(str(png_path))
+                        if not pixmap.isNull():
+                            icon.addPixmap(pixmap)
+                
+                # If no specific sizes, use general
+                if icon.isNull():
+                    if (icon_base / "petra.png").exists():
+                        pixmap = QPixmap(str(icon_base / "petra.png"))
+                        if not pixmap.isNull():
+                            icon.addPixmap(pixmap)
+                    elif (icon_base / "petra.svg").exists():
+                        icon.addFile(str(icon_base / "petra.svg"))
+                
+                if not icon.isNull():
+                    self._cached_window_icon = icon
             
-            # Use QPixmap to embed actual pixel data (sharp on all panels)
-            for size in [16, 32, 48, 64, 128, 256, 512]:
-                png_path = icon_base / f"petra-{size}.png"
-                if png_path.exists():
-                    pixmap = QPixmap(str(png_path))
-                    if not pixmap.isNull():
-                        icon.addPixmap(pixmap)
-            
-            # If no specific sizes, use general
-            if icon.isNull():
-                if (icon_base / "petra.png").exists():
-                    pixmap = QPixmap(str(icon_base / "petra.png"))
-                    if not pixmap.isNull():
-                        icon.addPixmap(pixmap)
-                elif (icon_base / "petra.svg").exists():
-                    icon.addFile(str(icon_base / "petra.svg"))
-            
-            if not icon.isNull():
+            if icon is not None and not icon.isNull():
                 self.setWindowIcon(icon)
                 app = QApplication.instance()
                 if app:
@@ -1039,16 +1079,21 @@ class PetraClipboard(QMainWindow, ClipboardManager, FilterManager, ConfigManager
         except Exception:
             self.last_active_window = None
 
-        # Position window according to configuration
-        open_pos = getattr(self, 'open_position', 'mouse')
-        if open_pos == 'mouse':
-            self.position_at_mouse()
-        elif open_pos == 'left':
-            self.position_at_left()
-        elif open_pos == 'right':
-            self.position_at_right()
-        else:  # 'center' or default
-            self.center_window()
+        # Position window according to configuration (X11 only; Wayland ignores move())
+        is_wayland = (
+            getattr(getattr(self, 'input_simulator', None), 'display_server', None) == 'wayland'
+            or bool(os.environ.get('WAYLAND_DISPLAY'))
+        )
+        if not is_wayland:
+            open_pos = getattr(self, 'open_position', 'mouse')
+            if open_pos == 'mouse':
+                self.position_at_mouse()
+            elif open_pos == 'left':
+                self.position_at_left()
+            elif open_pos == 'right':
+                self.position_at_right()
+            else:  # 'center' or default
+                self.center_window()
         # Ensure window is un-minimized and active
         self.setWindowState(self.windowState() & ~Qt.WindowState.WindowMinimized | Qt.WindowState.WindowActive)
         self.show()
@@ -1085,7 +1130,7 @@ class PetraClipboard(QMainWindow, ClipboardManager, FilterManager, ConfigManager
             pass
         # ensure the search input isn't focused when the window first opens
         try:
-            if hasattr(self, 'search_bar'):
+            if hasattr(self, 'search_bar') and self.search_bar.hasFocus():
                 try:
                     self.search_bar.clearFocus()
                 except Exception:
@@ -1103,6 +1148,10 @@ class PetraClipboard(QMainWindow, ClipboardManager, FilterManager, ConfigManager
 
     def hide(self):
         """Ocultar ventana y limpiar estado"""
+        # Close any open child/modal dialogs (Settings, Update, Preview, Alerts)
+        # so they never stay hidden behind Petra blocking clicks on reopen.
+        self._close_open_dialogs()
+
         # Before hiding, ensure all item states are reset so we don't leave
         # 'pressed' or 'hover' properties set on lingering widgets.
         try:
@@ -1123,7 +1172,7 @@ class PetraClipboard(QMainWindow, ClipboardManager, FilterManager, ConfigManager
 
         # make sure the search box doesn't retain focus when the window is hidden
         try:
-            if hasattr(self, 'search_bar'):
+            if hasattr(self, 'search_bar') and self.search_bar.hasFocus():
                 try:
                     self.search_bar.clearFocus()
                 except Exception:

@@ -70,7 +70,7 @@ class TrayManagerMixin:
         tray_menu = QMenu()
         
         show_action = QAction("Mostrar", self)
-        show_action.triggered.connect(self.show)
+        show_action.triggered.connect(self.show_window)
         tray_menu.addAction(show_action)
         
         quit_action = QAction("Salir", self)
@@ -88,4 +88,7 @@ class TrayManagerMixin:
             if self.isVisible():
                 self.hide()
             else:
+                # Ensure no orphaned modal dialog blocks input before showing
+                if hasattr(self, '_close_open_dialogs'):
+                    self._close_open_dialogs()
                 self.show_window()
