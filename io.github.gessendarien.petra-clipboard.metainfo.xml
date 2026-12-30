@@ -127,6 +127,12 @@
   </screenshots>
 
   <releases>
+    <release version="0.1.6" date="2026-12-29">
+      <description>
+        <p>Fixed Flatpak global shortcut toggling on Wayland, prevented modal dialog freezes when hiding from the system tray, added offline Flatpak update alerts, refined Wayland Settings and Support links, and improved startup and icon caching.</p>
+        <p xml:lang="es">Corrección del atajo global en Flatpak sobre Wayland, cierre limpio de ventanas secundarias al ocultar desde el área de notificaciones, aviso de actualizaciones sin conexión en Flatpak, mejoras en Configuración para Wayland con enlaces a Soporte y optimizaciones de arranque.</p>
+      </description>
+    </release>
     <release version="0.1.5" date="2026-12-24">
       <description>
         <p>Automatic QR code detection in copied images with safety alerts for risky links, scrollable preview for long texts, direct Save As button for copied images, plus Wayland/Flatpak compatibility and UI fixes.</p>
