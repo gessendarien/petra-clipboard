@@ -29,8 +29,8 @@ modules:
     buildsystem: autotools
     sources:
       - type: archive
-        url: https://www.x.org/archive/individual/lib/libXtst-1.2.4.tar.gz
-        sha256: 01366506aeb033f6dffca5326af85f670746b0cabbfd092aabefb046cf48c445
+        url: https://www.x.org/archive/individual/lib/libXtst-1.2.6.tar.gz
+        sha256: f30f2d4f837077de9f35220a539bf34c042ca02a55669a4d8f345c661ce7839
         x-checker-data:
           type: anitya
           project-id: 1794
@@ -48,8 +48,8 @@ modules:
       - PREFIX=${FLATPAK_DEST}
     sources:
       - type: archive
-        url: https://github.com/jordansissel/xdotool/archive/refs/tags/v3.20211022.1.tar.gz
-        sha256: 82b15a944a5e82fee15e0f6116bd9f642bc3d0bb6989fc0ca5ad9dfe35de0847
+        url: https://github.com/jordansissel/xdotool/archive/refs/tags/v4.20260303.1.tar.gz
+        sha256: c1f971a384da588eb99ca0755fc4300316d49c1e612537e3f1de52215e104fa3
         x-checker-data:
           type: anitya
           project-id: 8648
@@ -84,8 +84,8 @@ modules:
     sources:
       - type: git
         url: https://github.com/gessendarien/petra-clipboard.git
-        tag: 0.1.5
-        commit: cad988c425c955010a6f416e46f3909b305216cb
+        tag: 0.1.6
+        commit: 4aa24615be2395319269ef2ca5952ee775c75fcb
         x-checker-data:
           type: git
           tag-pattern: ^(\d+\.\d+\.\d+)$
